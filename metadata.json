@@ -1,0 +1,7 @@
+{
+  "name": "Super j Worship ERP Ver3.0",
+  "description": "학원 운영 및 관리를 위한 스마트 통합 ERP 시스템 (Super j Worship)",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

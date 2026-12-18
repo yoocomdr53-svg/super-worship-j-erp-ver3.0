@@ -1,0 +1,719 @@
+/**
+ * 👉 [필독] 이 코드는 Edupro ERP & 홈페이지 연동을 위한 통합 Google Apps Script 마스터 코드입니다. 👈
+ * 
+ * 기존 코드와 이번에 추가된 모든 기능(수강신청 접수, 이미지 자동 업로드 및 이름 변경, ERP 테이블 CRUD API)이 
+ * 완벽히 통합되어 하나로 작동하는 최종 완성형 코드입니다.
+ * 
+ * [설치 및 대처 방법]
+ * 1. 구글 스프레드시트 메뉴에서 [확장 프로그램] -> [Apps Script]를 클릭합니다.
+ * 2. 기존 코드가 있다면 전부 백업해둔 뒤, 편집기의 모든 내용을 지우고 이 아래의 "전체 코드"를 붙여넣습니다.
+ * 3. 상단 드롭다운 메뉴에서 'setup' 함수를 선택한 후 [실행] 버튼을 클릭해 구글 드라이브 권한을 승인합니다.
+ *    - 최초 실행 시 "권한 승인 필요" 창이 나타나면 [권한 검토] -> [계정 선택] -> [고급] -> [(안전하지 않음) 이동]을 거쳐 승인합니다.
+ * 4. 우측 상단의 [배포] -> [새 배포]를 클릭합니다.
+ *    - 유형: 웹 앱
+ *    - 다음 사용자로서 실행: '나' (본인의 구글 계정)
+ *    - 액세스 권한: '모든 사용자' (Anyone)
+ * 5. 생성된 '웹 앱 URL'을 복사하여 React 소스코드의 DEFAULT_WEBAPP_URL 이나 .env 파일의 VITE_GAS_URL 에 입력해 주시면 완료됩니다!
+ */
+
+// ==========================================
+// 1. 외부 연동 지원 기능 (홈페이지 신청서 전송)
+// ==========================================
+async function submitApplicationToERP(formData) {
+  // ★ ERP 설정 화면에서 복사한 '기본 웹 앱 URL'을 아래에 기입하세요 ★
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbym7e2ne4n1cBLlf5kM4SozWqa689pU1Vq6eQBfcGQV_xkwhlpQE4v_kfOFHjdF-pWm/exec"; 
+  
+  const studentData = {
+    "신청번호": "STU-" + Math.floor(10000 + Math.random() * 90000),
+    "수강생번호": "STU-" + Math.floor(10000 + Math.random() * 90000),
+    "성명": formData.name || formData.성명 || "이름없음", 
+    "휴대폰번호": formData.phone || formData.전화번호 || "010-0000-0000",
+    "전화번호": formData.phone || formData.전화번호 || "010-0000-0000",
+    "이메일": formData.email || "",
+    "학교": formData.school || formData.교회명 || "",
+    "교회명": formData.school || formData.교회명 || "",
+    "자택주소": formData.address || "",
+    "상태": "미등록", 
+    "신청상태": "미등록", 
+    "등록일": new Date().toISOString().split('T')[0], 
+    "신청일": new Date().toISOString().split('T')[0], 
+    "지원동기": formData.motivation || "" 
+  };
+
+  const payload = {
+    sheet: 'Students',
+    action: 'add',
+    data: studentData
+  };
+
+  try {
+    const response = await fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) return true;
+    else throw new Error("HTTP 요청 에러");
+  } catch (error) {
+    try {
+        await fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors', 
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        return true; 
+    } catch (fallbackError) {
+        return false;
+    }
+  }
+}
+
+// ==========================================
+// 2. 통합 시트 초기화 및 마스터 셋업 (setup)
+// ==========================================
+var SCRIPT_PROP = PropertiesService.getScriptProperties();
+
+function setup() {
+  var active = undefined;
+  var statusMessage = [];
+  try {
+    active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) {
+      SCRIPT_PROP.setProperty("key", active.getId());
+      statusMessage.push("연결된 스프레드시트 ID 저장 완료: " + active.getId());
+    }
+  } catch(e) {
+    statusMessage.push("스프레드시트 바인딩 중 오류: " + e.toString());
+  }
+  
+  var doc = active;
+  if (!doc) {
+    return "권한 오류이거나 스프레드시트에 정상적으로 연결되지 않았습니다. 스프레드시트 안에서 실행 중인지 체크해 주세요.";
+  }
+  
+  // 구글 드라이브 폴더 권한 및 IMAGE 폴더 생성 테스트
+  try {
+    var folderName = "IMAGE";
+    var folders = DriveApp.getFoldersByName(folderName);
+    var folder;
+    if (folders.hasNext()) {
+      folder = folders.next();
+      statusMessage.push("기존 'IMAGE' 드라이브 폴더 확인 완료.");
+    } else {
+      folder = DriveApp.createFolder(folderName);
+      statusMessage.push("새로운 'IMAGE' 드라이브 폴더 생성 완료.");
+    }
+    folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch(e) {
+    statusMessage.push("구글 드라이브 통합 테스트 오류: " + e.toString());
+  }
+
+  // 앱에서 요구하는 필수 시트 및 기본 한글 헤더 목록 지정
+  var sheets = {
+    "Students": ["신청번호", "수강명칭", "구분", "수강료", "성명", "성별", "생년월일", "휴대폰번호", "이메일", "우편번호", "자택주소", "교단", "교회명", "교회주소", "수강과목", "지원동기", "신청상태", "개인정보동의", "사진", "신청일"],
+    "Registrations": ["id", "studentId", "studentName", "courseId", "classId", "courseName", "startDate", "endDate", "monthlyFee", "discount", "status", "feeName", "category", "note"],
+    "Classes": ["id", "courseId", "teacherId", "days", "time", "room", "currentCount"],
+    "Fees": ["id", "name", "level", "capacity", "baseFee"],
+    "Payments": ["id", "studentId", "studentName", "courseName", "registrationId", "amount", "date", "type", "method", "status", "bankAccountId", "proofUrl", "transferBank", "cardCompany"],
+    "User_Master": ["email", "name", "phone", "department", "role", "status", "pin", "최근접속", "최근로그아웃", "처음접속", "마지막로그아웃", "마지막접속아웃", "접속시간", "총접속시간", "접속상태", "접속현황", "다른기기 접속수", "접속한 위치"],
+    "Menu_Permissions": ["menuId", "menuName", "allowedUserIds"],
+    "Approvals": ["id", "type", "title", "content", "drafterId", "drafterName", "department", "status", "requestDate", "approvalLine", "attachment", "amount", "leaveStartDate", "leaveEndDate"],
+    "Special_Attendance": ["id", "studentId", "studentName", "date", "type", "courseId", "courseName", "status", "checkInTime", "reason"],
+    "Functional_Attendance": ["id", "studentId", "studentName", "date", "type", "courseId", "courseName", "status", "checkInTime", "reason"],
+    "Notices": ["id", "title", "content", "author", "date", "status", "category", "mustRead"],
+    "Expenditures": ["id", "category", "vendor", "amount", "dueDate", "status", "paymentId", "description", "adminCode", "reRequestReason", "attachment"],
+    "BankTransactions": ["id", "bankName", "date", "type", "amount", "balanceAfter", "description", "matchStatus"],
+    "BankAccounts": ["id", "bank", "accountNumber", "owner", "balance"],
+    "AdminCodes": ["code", "description", "status"],
+    "Leads": ["id", "name", "phone", "source", "notes", "status", "createdAt"]
+  };
+  
+  for (var sheetName in sheets) {
+    var sheet = doc.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = doc.insertSheet(sheetName);
+      sheet.appendRow(sheets[sheetName]);
+      sheet.getRange(1, 1, 1, sheets[sheetName].length).setFontWeight("bold").setBackground("#E0F2F1");
+      statusMessage.push("시트 생성 완료: " + sheetName);
+    } else {
+      statusMessage.push("시트가 이미 존재합니다: " + sheetName);
+    }
+  }
+
+  // 폼 연동 자동화 트리거 설치 시도
+  try {
+     setupFormTrigger();
+     statusMessage.push("구글 설문지 실시간 접수 트리거 설정 완료.");
+  } catch(e) {
+     statusMessage.push("설문 트리거 등록 패스 (혹은 수동 연결 필요): " + e.toString());
+  }
+
+  return "★ 설정 성공 ★\n\n" + statusMessage.join("\n");
+}
+
+function setupFormTrigger() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var triggers = ScriptApp.getProjectTriggers();
+  var isInstalled = false;
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'onFormSubmit') {
+      isInstalled = true;
+      break;
+    }
+  }
+  if (!isInstalled) {
+    ScriptApp.newTrigger('onFormSubmit')
+      .forSpreadsheet(ss)
+      .onFormSubmit()
+      .create();
+  }
+}
+
+// ==========================================
+// 3. 구글 설문지(Google Form) 제출 처리 기능 (onFormSubmit)
+// ==========================================
+function onFormSubmit(e) {
+  try {
+    var targetSheetName = "Students";
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var targetSheet = ss.getSheetByName(targetSheetName);
+    
+    if (!targetSheet) {
+      targetSheet = ss.insertSheet(targetSheetName);
+      targetSheet.appendRow([
+        "신청번호", "수강명칭", "구분", "수강료", "성명", "성별", "생년월일", "휴대폰번호", 
+        "이메일", "우편번호", "자택주소", "교단", "교회명", "교회주소", 
+        "수강과목", "지원동기", "신청상태", "개인정보동의", "사진", "신청일"
+      ]);
+      targetSheet.getRange(1, 1, 1, targetSheet.getLastColumn()).setFontWeight("bold").setBackground("#E0F2F1");
+    }
+
+    var responses = e.namedValues;
+    if (!responses) return;
+
+    var stuId = "STU-" + Math.floor(10000 + Math.random() * 90000);
+    var today = new Date().toISOString().split('T')[0];
+    var birthDateStr = findValueByKey(responses, ["생년월일", "생일", "Birth", "생년"]);
+    var studentName = findValueByKey(responses, ["성명", "이름", "Name", "학생명", "성함"]);
+
+    var headers = targetSheet.getRange(1, 1, 1, targetSheet.getLastColumn()).getValues()[0];
+    
+    var rowData = headers.map(function(header) {
+      var h = String(header).replace(/\s+/g, '');
+
+      if (h.indexOf("신청번호") > -1 || h.indexOf("수강생번호") > -1 || h === "id") return stuId;
+      if (h.indexOf("신청일") > -1 || h.indexOf("등록일") > -1) return today;
+      if (h.indexOf("신청상태") > -1 || h.indexOf("상태") > -1) return "미등록";
+
+      if (h.indexOf("성명") > -1 || h.indexOf("이름") > -1) return studentName;
+      if (h.indexOf("성별") > -1) return findValueByKey(responses, ["성별", "Gender"]);
+      if (h.indexOf("생년") > -1 || h.indexOf("생일") > -1) return birthDateStr;
+
+      if (h.indexOf("휴대폰") > -1 || h.indexOf("전화") > -1 || h.indexOf("연락") > -1) {
+        return findValueByKey(responses, ["연락처", "휴대폰번호", "전화번호", "Phone", "휴대폰", "모바일"]);
+      }
+      if (h.indexOf("이메일") > -1) return findValueByKey(responses, ["이메일", "Email", "메일"]);
+      if (h.indexOf("학교") > -1 || h.indexOf("소속") > -1) return findValueByKey(responses, ["학교", "소속", "교회명", "소속교회"]);
+      if (h.indexOf("우편") > -1) return findValueByKey(responses, ["우편번호", "Zip"]);
+      if (h.indexOf("자택") > -1 || h === "주소" || h === "집주소" || h.indexOf("자택주소") > -1) {
+        return findValueByKey(responses, ["주소", "자택주소", "자택", "거주지", "Address"]);
+      }
+      if (h.indexOf("교단") > -1) return findValueByKey(responses, ["교단"]);
+      if (h === "교회명" || h === "교회" || h.indexOf("출석교회") > -1) {
+        return findValueByKey(responses, ["교회명", "출석교회", "교회", "소속교회"]);
+      }
+      if (h.indexOf("교회주소") > -1) return findValueByKey(responses, ["교회주소"]);
+      if (h.indexOf("과목") > -1 || h.indexOf("강좌") > -1 || h.indexOf("수강과목") > -1) {
+        return findValueByKey(responses, ["수강과목", "과목", "수강", "Course", "지원분야"]);
+      }
+      if (h.indexOf("동기") > -1 || h.indexOf("사유") > -1 || h.indexOf("지원동기") > -1) {
+        return findValueByKey(responses, ["지원동기", "동기", "사유", "비고", "Memo"]);
+      }
+      if (h.indexOf("구분") > -1 || h.indexOf("category") > -1) {
+        return findValueByKey(responses, ["구분", "category", "분류", "수강구분"]);
+      }
+      if (h.indexOf("동의") > -1 || h.indexOf("개인정보") > -1) {
+        var consentVal = findValueByKey(responses, ["개인정보동의", "동의여부", "동의", "Consent"]);
+        return consentVal ? consentVal : "동의함";
+      }
+      if (h.indexOf("수강료") > -1 || h.indexOf("금액") > -1) {
+        var feeStr = findValueByKey(responses, ["수강료", "금액", "입금액", "수강금액"]);
+        return feeStr ? Number(String(feeStr).replace(/[^0-9.-]+/g, "")) : 0;
+      }
+
+      // [핵심 기능] 폼에서 업로드한 사진 파일을 지정된 IMAGE 드라이브 폴더로 복사하고, "<학생명>_<ID>.<확장자>" 형태로 파일명을 깔끔하게 가다듬어 URL로 저장
+      if (h === "사진" || h.indexOf("이미지") > -1) {
+        var photoUrlStr = findValueByKey(responses, ["사진", "이미지", "Photo", "파일", "업로드"]);
+        if (photoUrlStr) {
+          try {
+            var firstUrl = photoUrlStr.split(',')[0].trim();
+            var fileIdMatch = firstUrl.match(/id=([a-zA-Z0-9_-]+)/);
+            if (fileIdMatch && fileIdMatch[1]) {
+              var originalFile = DriveApp.getFileById(fileIdMatch[1]);
+              var ext = originalFile.getName().split('.').pop() || 'jpg';
+              var newFileName = studentName + "_" + stuId + "." + ext;
+              
+              var folderName = "IMAGE";
+              var folders = DriveApp.getFoldersByName(folderName);
+              var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+              folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+              
+              var copiedFile = originalFile.makeCopy(newFileName, folder);
+              copiedFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+              
+              // 드라이브 즉시 썸네일/보기 주소 활용
+              return "https://drive.google.com/thumbnail?sz=w1000&id=" + copiedFile.getId();
+            }
+          } catch(e) {
+            console.error("Photo auto copy failed: " + e.toString());
+          }
+        }
+        return "";
+      }
+
+      return "";
+    });
+
+    targetSheet.appendRow(rowData);
+
+    // 설문 원본 시트 숨김 옵션처리 (데이터 이중 관리 및 오류 혼선 방지)
+    var sourceSheet = e.range.getSheet();
+    if (sourceSheet.getName() !== targetSheetName) {
+      try { 
+        var sName = sourceSheet.getName();
+        if (sName.indexOf("설문지") > -1 || sName.indexOf("Form") > -1) {
+          sourceSheet.hideSheet(); 
+        }
+      } catch(e) {}
+    }
+
+  } catch (err) {
+    console.error("Form Submit Trigger Processing Error: " + err.toString());
+  }
+}
+
+function findValueByKey(obj, keywords) {
+  for (var i = 0; i < keywords.length; i++) {
+    var target = keywords[i].replace(/\s+/g, '');
+    for (var key in obj) {
+      var cleanKey = key.replace(/\s+/g, '');
+      if (cleanKey === target) {
+        return obj[key][0];
+      }
+    }
+  }
+  
+  for (var i = 0; i < keywords.length; i++) {
+    var target = keywords[i].replace(/\s+/g, '');
+    for (var key in obj) {
+      var cleanKey = key.replace(/\s+/g, '');
+      
+      if (target === "교회" && (cleanKey.indexOf("주소") > -1 || cleanKey.indexOf("위치") > -1)) {
+        continue; 
+      }
+      
+      if ((cleanKey.indexOf("동의") > -1 || cleanKey.indexOf("개인정보") > -1) && target.indexOf("동의") === -1 && target.indexOf("개인정보") === -1) {
+        continue;
+      }
+      
+      if (cleanKey.indexOf(target) > -1) {
+        return obj[key][0];
+      }
+    }
+  }
+  return "";
+}
+
+// ==========================================
+// 4. API 웹 앱 호출 처리의 진입로 (doGet / doPost)
+// ==========================================
+function getTargetSpreadsheet(requestedId) {
+  var active = undefined;
+  try {
+    active = SpreadsheetApp.getActiveSpreadsheet();
+  } catch(e) {}
+
+  if (requestedId) {
+    if (active && active.getId() === requestedId) {
+      return active;
+    }
+    try {
+      return SpreadsheetApp.openById(requestedId);
+    } catch (e) {
+      throw new Error("스프레드시트 접근 권한이 없습니다. ID: " + requestedId);
+    }
+  }
+
+  if (active) return active;
+  
+  var sheetId = SCRIPT_PROP.getProperty("key");
+  if (sheetId) {
+    try {
+      return SpreadsheetApp.openById(sheetId);
+    } catch(e) {}
+  }
+  
+  return null;
+}
+
+function doGet(e) {
+  return handleRequest(e);
+}
+
+function doPost(e) {
+  return handleRequest(e);
+}
+
+function handleRequest(e) {
+  var lock = LockService.getScriptLock();
+  // 동시성 처리를 위해 최대 10초 대기 락 적용
+  if (!lock.tryLock(10000)) {
+    return response({ "result": "error", "message": "서버가 혼잡하여 요청을 처리할 수 없습니다. 잠시 후 감사하겠습니다." });
+  }
+  
+  try {
+    var output;
+    
+    // POST 데이터 처리
+    if (e && e.postData && e.postData.contents) {
+      var postContent = JSON.parse(e.postData.contents);
+      var action = postContent.action;
+      
+      if (action === 'uploadImage') {
+        output = handleImageUpload(postContent.data);
+      } else if (action === 'sendEmail') {
+        output = handleEmailSending(postContent.data || postContent);
+      } else if (action === 'getStudentImages') {
+        output = { "success": true, "data": getDriveImageMap() };
+      } else {
+        var sheetName = postContent.sheetName || postContent.sheet || "Students";
+        output = processSheetAction(sheetName, action, postContent.data || postContent.payload, postContent.spreadsheetId);
+      }
+    } 
+    // GET 파라미터 처리 (예: sheetService.fetchMultiple)
+    else {
+      var spreadsheetId = e ? e.parameter.spreadsheetId : undefined;
+      var doc = getTargetSpreadsheet(spreadsheetId);
+      if (!doc) {
+        return response({ "status": "error", "message": "스프레드시트가 로드되지 않았습니다. setup을 먼저 구동해 주십시오." });
+      }
+
+      var sheetNamesStr = e ? (e.parameter.sheets || e.parameter.sheet || 'Students') : 'Students';
+      var sheetNames = sheetNamesStr.split(',');
+      var imageMap = getDriveImageMap();
+
+      var result = {};
+      sheetNames.forEach(function(n) { 
+        result[n.trim()] = getSheetData(n.trim(), imageMap, doc); 
+      });
+      output = result;
+    }
+    
+    return response(output);
+  } catch (err) { 
+    return response({ "result": "error", "message": err.toString() }); 
+  } finally { 
+    lock.releaseLock(); 
+  }
+}
+
+function response(data) {
+  return ContentService
+    .createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ==========================================
+// 5. 서버 측 세부 액션 비즈니스 로직
+// ==========================================
+
+// 드라이브의 "IMAGE" 폴더 내에 저장된 사진 정보들 Map 획득
+function getDriveImageMap() {
+  var map = {};
+  try {
+    var folders = DriveApp.getFoldersByName("IMAGE");
+    if (folders.hasNext()) {
+      var folder = folders.next();
+      var files = folder.getFiles();
+      while (files.hasNext()) {
+        var file = files.next();
+        var name = file.getName();
+        // 학생명_ID.jpg 등 파싱 및 전체 파일명 연결
+        var dotIdx = name.lastIndexOf('.');
+        var cleanName = dotIdx > -1 ? name.substring(0, dotIdx) : name;
+        var displayUrl = "https://drive.google.com/thumbnail?sz=w1000&id=" + file.getId();
+        
+        map[name] = displayUrl;
+        map[cleanName] = displayUrl;
+        
+        // 이름 단독으로 파일 연결
+        var nameOnly = cleanName.split('_')[0];
+        if (nameOnly) {
+          map[nameOnly] = displayUrl;
+        }
+      }
+    }
+  } catch (e) {
+    console.error("getDriveImageMap error: " + e.toString());
+  }
+  return map;
+}
+
+// 시트의 전 데이터 조회 및 이미지 수강생 매칭
+function getSheetData(name, imageMap, doc) {
+  if (!doc) doc = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = doc.getSheetByName(name);
+  if (!sheet) return [];
+  
+  var data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return []; // 헤더만 존재할 경우 빈 배열 리턴
+  
+  var headers = data.shift();
+  
+  var nameIndices = [];
+  headers.forEach(function(h, i) {
+    var normHeader = String(h).toLowerCase().replace(/\s/g, '');
+    if (['성명', '이름', '학생명', 'name'].indexOf(normHeader) > -1) {
+      nameIndices.push(i);
+    }
+  });
+
+  return data.map(function(row) {
+    var obj = {};
+    headers.forEach(function(h, i) { 
+      obj[h] = row[i]; 
+    });
+    
+    // 학생 이미지 동적 바인딩 보완
+    if (name === 'Students' && nameIndices.length > 0) {
+      var sName = String(row[nameIndices[0]]).trim();
+      var stuIdIndex = headers.indexOf('신청번호') > -1 ? headers.indexOf('신청번호') : headers.indexOf('수강생번호');
+      var stuIdVal = stuIdIndex > -1 ? String(row[stuIdIndex]).trim() : '';
+      
+      // 1순위: 이름_ID 매칭
+      var keyWithId = sName + "_" + stuIdVal;
+      if (stuIdVal && imageMap[keyWithId]) {
+        obj['사진'] = imageMap[keyWithId];
+      } 
+      // 2순위: 이름 매칭
+      else if (imageMap[sName]) {
+        obj['사진'] = imageMap[sName];
+      }
+    }
+    return obj;
+  });
+}
+
+// 이미지 개별 수동 Base64 업로드 API 처리
+function handleImageUpload(data) {
+  try {
+    var folderName = "IMAGE";
+    var folders = DriveApp.getFoldersByName(folderName);
+    var folder;
+    
+    if (folders.hasNext()) {
+      folder = folders.next();
+    } else {
+      folder = DriveApp.createFolder(folderName);
+    }
+    folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    
+    var fileName = data.fileName || "unknown_image.jpg";
+    var base64Data = data.base64Data;
+    
+    var blob = Utilities.newBlob(Utilities.base64Decode(base64Data), 'image/jpeg', fileName);
+    var file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    
+    var displayUrl = "https://drive.google.com/thumbnail?sz=w1000&id=" + file.getId();
+    
+    // ID 수강생 테이블에 사진 링크 즉각 편입/업데이트 시도
+    if (data.id && data.type === 'student') {
+      try {
+        var doc = SpreadsheetApp.getActiveSpreadsheet();
+        var sheet = doc.getSheetByName("Students");
+        if (sheet) {
+          var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+          var idColIdx = headers.indexOf("신청번호") > -1 ? headers.indexOf("신청번호") : headers.indexOf("수강생번호");
+          var photoColIdx = headers.indexOf("사진");
+          
+          if (idColIdx > -1 && photoColIdx > -1) {
+            var rows = sheet.getDataRange().getValues();
+            for (var i = 1; i < rows.length; i++) {
+              if (String(rows[i][idColIdx]).trim() === String(data.id).trim()) {
+                sheet.getRange(i + 1, photoColIdx + 1).setValue(displayUrl);
+                break;
+              }
+            }
+          }
+        }
+      } catch(studentUpdateErr) {
+        console.error("Student photo field direct update failure: " + studentUpdateErr.toString());
+      }
+    }
+    
+    return {
+      "result": "success",
+      "url": displayUrl
+    };
+  } catch (e) {
+    return {
+      "result": "error",
+      "message": e.toString()
+    };
+  }
+}
+
+// 메일 발송 액션 요청 처리
+function handleEmailSending(data) {
+  try {
+    var recipient = data.to || data.recipients;
+    var subject = data.subject || "[EduPro] 알림";
+    var body = data.body || "";
+    
+    if (!recipient) {
+      return { "result": "error", "message": "수신자 이메일 주소가 비어있습니다." };
+    }
+    
+    MailApp.sendEmail({
+      to: recipient,
+      subject: subject,
+      htmlBody: body
+    });
+    
+    return { "result": "success", "message": "이메일이 안전하게 전송되었습니다." };
+  } catch(e) {
+    return { "result": "error", "message": e.toString() };
+  }
+}
+
+// CRUD 액션 세부 처리 (Add, Update, Delete, Overwrite)
+function processSheetAction(name, action, data, spreadsheetId) {
+  var ss = getTargetSpreadsheet(spreadsheetId);
+  if (!ss) return { "result": "error", "message": "스프레드시트를 대상 경로에서 찾을 수 없습니다." };
+  
+  // 시트 동적 생성 액션
+  if (action === 'create_sheet') {
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+      if (data && data.headers && Array.isArray(data.headers)) {
+        sheet.appendRow(data.headers);
+        sheet.getRange(1, 1, 1, data.headers.length).setFontWeight("bold").setBackground("#E0F2F1");
+      }
+      return { "result": "success", "message": "created" };
+    }
+    return { "result": "success", "message": "exists" };
+  }
+
+  var sheet = ss.getSheetByName(name);
+  
+  // 전체 덮어쓰기 액션 (Import 및 마이그레이션용)
+  if (action === 'overwrite') {
+    if (sheet) { 
+      sheet.clear(); 
+    } else { 
+      sheet = ss.insertSheet(name); 
+    }
+    
+    var headers = data.headers;
+    if (!headers || !Array.isArray(headers)) {
+      return { "result": "error", "message": "덮어쓰기할 헤더 배열 정보가 누락되었습니다." };
+    }
+    
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#E0F2F1");
+    
+    var rows = data.rows;
+    if (rows && Array.isArray(rows) && rows.length > 0) {
+      var values = rows.map(function(r) {
+        return headers.map(function(h) { 
+          return r[h] !== undefined ? r[h] : ""; 
+        });
+      });
+      sheet.getRange(2, 1, values.length, headers.length).setValues(values);
+    }
+    return { "result": "success", "message": "overwritten" };
+  }
+
+  // 대상 시트 자동 생성 대비책
+  if (!sheet) { 
+    sheet = ss.insertSheet(name); 
+    var initialHeaders = Object.keys(data);
+    sheet.appendRow(initialHeaders);
+    sheet.getRange(1, 1, 1, initialHeaders.length).setFontWeight("bold").setBackground("#E0F2F1");
+  }
+  
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function(h) { 
+    return String(h).trim(); 
+  });
+  
+  // 기본 ID 키 탐색 (이메일, 번호, ID 등)
+  var idKey = Object.keys(data).find(function(k) { 
+    return /ID|번호|코드|이메일|아이디|id/i.test(k) && headers.indexOf(k) > -1; 
+  }) || Object.keys(data)[0];
+  
+  var idVal = data[idKey];
+  
+  // 기존 데이터 중 일치 타겟 행 검색
+  var rowIndex = -1;
+  if (idVal !== undefined) {
+    var vals = sheet.getDataRange().getValues();
+    var idIdx = headers.indexOf(idKey);
+    if (idIdx > -1) {
+      for (var i = 1; i < vals.length; i++) { 
+        if (String(vals[i][idIdx]).trim() == String(idVal).trim()) { 
+          rowIndex = i + 1; 
+          break; 
+        } 
+      }
+    }
+  }
+
+  // DELETE 액션 처리
+  if (action === 'delete') {
+    if (rowIndex > -1) {
+      sheet.deleteRow(rowIndex);
+      return { "result": "success", "message": "deleted" };
+    } else {
+      return { "result": "error", "message": "삭제 대상을 행 정보에서 찾을 수 없습니다." };
+    }
+  }
+
+  // ADD 및 UPDATE 연계 복합 분기 
+  // 입력 필드 주입 시 시트에 열이 누락되어있다면 유연하게 열 추가
+  var newHeaders = headers.slice();
+  Object.keys(data).forEach(function(k) { 
+    if (newHeaders.indexOf(k) < 0) {
+      newHeaders.push(k); 
+    }
+  });
+  
+  if (newHeaders.length > headers.length) {
+    sheet.getRange(1, 1, 1, newHeaders.length).setValues([newHeaders]);
+    // 확장 헤더 및 색상 보존
+    sheet.getRange(1, headers.length + 1, 1, newHeaders.length - headers.length).setFontWeight("bold").setBackground("#E0F2F1");
+    headers = newHeaders; 
+  }
+  
+  // UPDATE 또는 기존 식별값 매칭된 경우 행 갱신
+  if (rowIndex > -1 && (action === 'update' || action === 'edit')) {
+    var range = sheet.getRange(rowIndex, 1, 1, headers.length);
+    var currentValues = range.getValues()[0];
+    
+    var mergedValues = headers.map(function(h, i) {
+      return data.hasOwnProperty(h) ? data[h] : (currentValues[i] !== undefined ? currentValues[i] : "");
+    });
+    range.setValues([mergedValues]);
+    return { "result": "success", "message": "updated" };
+  } 
+  // CREATE / ADD 처리
+  else {
+    var rowData = headers.map(function(h) { 
+      return data[h] !== undefined ? data[h] : ""; 
+    });
+    sheet.appendRow(rowData);
+    return { "result": "success", "message": "added" };
+  }
+}

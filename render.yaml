@@ -1,0 +1,19 @@
+# (선택) 실시간 기능(채팅·QR 출석 동기화·알림 폴링)까지 전부 쓰고 싶을 때:
+# server.ts 를 그대로 실행하는 Node 서버 배포 설정입니다. (Render 기준)
+services:
+  - type: web
+    name: super-worship-j-erp
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_GAS_URL
+        sync: false
+      - key: VITE_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: VITE_TELEGRAM_CHAT_ID
+        sync: false
