@@ -11,7 +11,7 @@ import { sheetService } from '../sheetService';
 import { Dialog } from '../components/Dialog';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { KeypadAttendanceResult } from '../components/KeypadKiosk';
-import { loadAttendanceConfig, saveAttendanceConfig } from '../attendanceConfig';
+import { syncAttendanceConfig, saveAttendanceConfig } from '../attendanceConfig';
 
 const Attendance: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState(MOCK_CLASSES[0].id);
@@ -78,35 +78,29 @@ const Attendance: React.FC = () => {
         console.error("Failed to parse saved config", e);
       }
     }
-    // 구글시트(Attendance_Config)에 저장된 출석 시간 설정이 있으면 그것을 우선 사용 (모든 기기 공통)
-    const sheetConfig = await loadAttendanceConfig(true);
-    if (sheetConfig) {
-      setConfig(prev => {
-        const merged = prev.map(p => {
-          const found = sheetConfig.find(c => c.type === p.type);
-          return found ? { ...p, startTime: found.startTime, lateThresholdMinutes: found.lateThresholdMinutes } : p;
-        });
-        localStorage.setItem('attendanceConfig', JSON.stringify(merged));
-        return merged;
-      });
-    }
+    // 구글시트(Attendance_Config)와 이 기기 중 더 최근에 저장된 설정 사용 (모든 기기 공통)
+    const synced = await syncAttendanceConfig(configRef.current);
+    setConfig(synced);
   }, []);
 
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
   const handleSaveConfig = async () => {
-    setShowConfigModal(false);
-    localStorage.setItem('attendanceConfig', JSON.stringify(config));
+    const toSave = config.map(c => ({ ...c, lateThresholdMinutes: Number(c.lateThresholdMinutes) || 0 }));
+    setIsSavingConfig(true);
     if (socketRef.current) {
-      socketRef.current.emit('attendance-config-update', config);
+      socketRef.current.emit('attendance-config-update', toSave);
     }
-    // 구글시트에도 저장 → 키패드용 태블릿 등 다른 기기도 같은 시간 기준 사용
+    // 구글시트에 저장하고 다시 읽어 확인 → 키패드 출석 등 다른 기기도 같은 시간 기준 사용
     try {
-      if (sheetService.isConnected()) {
-        const ok = await saveAttendanceConfig(config);
-        if (!ok) showDialog('error', '출석 시간 설정을 구글시트에 저장하지 못했습니다. (이 기기에는 저장됨)');
-        else showDialog('success', `출석 시간이 저장되었습니다.\n${config.map(c => `${c.type === AttendanceType.SPECIAL ? '스패셜' : '기능'}: ${c.startTime} 시작, ${c.lateThresholdMinutes}분 지나면 지각`).join('\n')}`);
-      }
+      const result = await saveAttendanceConfig(toSave);
+      setShowConfigModal(false);
+      const summary = toSave.map(c => `${c.type === AttendanceType.SPECIAL ? '스패셜' : '기능'}: ${c.startTime} 시작, ${c.lateThresholdMinutes}분 지나면 지각`).join('\n');
+      showDialog(result.ok ? 'success' : 'error', `${result.message}\n\n${summary}`);
     } catch (e) {
       console.error('Attendance_Config save error', e);
+      showDialog('error', '출석 시간 설정 저장 중 오류가 났습니다. 다시 시도해 주세요.');
+    } finally {
+      setIsSavingConfig(false);
     }
   };
 
@@ -1727,9 +1721,10 @@ const Attendance: React.FC = () => {
               <div className="flex justify-end pt-2">
                 <button 
                     onClick={handleSaveConfig}
-                    className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg hover:bg-slate-800 transition-all flex items-center gap-2"
+                    disabled={isSavingConfig}
+                    className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg hover:bg-slate-800 transition-all flex items-center gap-2 disabled:opacity-60"
                 >
-                    <Save size={16} /> 설정 저장
+                    <Save size={16} /> {isSavingConfig ? '구글시트에 저장 중…' : '설정 저장'}
                 </button>
               </div>
             </div>
