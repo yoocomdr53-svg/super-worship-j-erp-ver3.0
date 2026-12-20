@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Delete, UserCheck, ClipboardCheck, Loader2, LogOut, Pencil, Check, X, Clock, RefreshCw } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { speakKo } from '../components/KeypadKiosk';
-import { loadAttendanceConfig, isLateNow } from '../attendanceConfig';
+import { syncAttendanceConfig, saveAttendanceConfig, isLateNow } from '../attendanceConfig';
 import { AttendanceType, ClassTimeConfig, Student } from '../types';
 
 /**
@@ -135,6 +135,29 @@ const KeypadAttendance: React.FC = () => {
   const today = localDate(now);
   const todayRef = useRef(today);
 
+  const refreshConfig = useCallback(async () => {
+    try {
+      const synced = await syncAttendanceConfig(DEFAULT_CONFIG);
+      setConfig(synced);
+    } catch (e) { /* 실패하면 기존 값 유지 */ }
+  }, []);
+
+  // 출석 기준 직접 수정
+  const [editingConfig, setEditingConfig] = useState(false);
+  const [configDraft, setConfigDraft] = useState<ClassTimeConfig[]>([]);
+  const [configMsg, setConfigMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const saveConfigDraft = async () => {
+    const toSave = configDraft.map(c => ({ ...c, lateThresholdMinutes: Number(c.lateThresholdMinutes) || 0 }));
+    setSavingConfig(true);
+    const result = await saveAttendanceConfig(toSave);
+    setSavingConfig(false);
+    setConfig(toSave);
+    setEditingConfig(false);
+    setConfigMsg({ ok: result.ok, text: result.message });
+    window.setTimeout(() => setConfigMsg(null), 6000);
+  };
+
   const loadData = useCallback(async (force = true) => {
     if (!sheetService.isConnected()) { setLoading(false); setLoadError('구글시트에 연결되어 있지 않습니다. 설정 화면에서 연결을 확인하세요.'); return; }
     setLoadError('');
@@ -179,19 +202,8 @@ const KeypadAttendance: React.FC = () => {
       setLoading(false);
     }
 
-    // 출석 시간 기준 (출석관리 > 설정에서 저장한 값)
-    const sheetConfig = await loadAttendanceConfig(force);
-    if (sheetConfig) {
-      setConfig(prev => {
-        const base = prev.length > 0 ? prev : DEFAULT_CONFIG;
-        const merged = base.map(p => {
-          const found = sheetConfig.find(c => c.type === p.type);
-          return found ? { ...p, startTime: found.startTime, lateThresholdMinutes: found.lateThresholdMinutes } : p;
-        });
-        localStorage.setItem('attendanceConfig', JSON.stringify(merged));
-        return merged;
-      });
-    }
+    // 출석 시간 기준 (출석관리 > 설정 또는 이 화면에서 저장한 값 중 최신)
+    await refreshConfig();
 
     // 안내 문구
     try {
@@ -200,13 +212,26 @@ const KeypadAttendance: React.FC = () => {
       const text = row ? String(getValue(row, ['값', 'value'])) : '';
       if (text) { setGuide(text); localStorage.setItem('keypadGuide', text); }
     } catch (e) { /* 없으면 기본 안내 */ }
-  }, []);
+  }, [refreshConfig]);
 
   useEffect(() => { loadData(true); const t = window.setInterval(() => loadData(true), 120000); return () => window.clearInterval(t); }, [loadData]);
   useEffect(() => { if (todayRef.current !== today) { todayRef.current = today; loadData(true); } }, [today, loadData]);
 
   // 시각에 맞춰 수업 구분 자동 선택 (직접 고르면 그 선택 유지)
   useEffect(() => { if (!typeTouched.current) setType(pickTypeByTime(config)); }, [config, now.getMinutes()]);
+
+  // 출석관리에서 시간을 바꾸면 이 화면에도 곧바로 반영 (30초마다, 화면으로 돌아올 때, 같은 기기 다른 창에서 저장할 때)
+  useEffect(() => {
+    const t = window.setInterval(() => { if (!editingConfig) refreshConfig(); }, 30000);
+    const onVisible = () => { if (document.visibilityState === 'visible' && !editingConfig) refreshConfig(); };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'attendanceConfig' && e.newValue) { try { setConfig(JSON.parse(e.newValue)); } catch (err) {} }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('storage', onStorage);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); window.removeEventListener('storage', onStorage); };
+  }, [refreshConfig, editingConfig]);
 
   useEffect(() => { if ('speechSynthesis' in window) window.speechSynthesis.getVoices(); }, []);
   useEffect(() => () => { if (resetTimer.current) window.clearTimeout(resetTimer.current); }, []);
@@ -332,7 +357,7 @@ const KeypadAttendance: React.FC = () => {
 
   // 실물 키보드·숫자패드 지원
   useEffect(() => {
-    if (editingGuide) return;
+    if (editingGuide || editingConfig) return;
     const onKey = (e: KeyboardEvent) => {
       if (/^[0-9]$/.test(e.key)) press(e.key);
       else if (e.key === 'Backspace') press('back');
@@ -376,8 +401,35 @@ const KeypadAttendance: React.FC = () => {
         </div>
 
         <div className="rounded-2xl bg-white/5 p-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-white/60 mb-3"><Clock size={16} /> 오늘의 출석 기준</div>
-          <div className="space-y-2">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-white/60"><Clock size={16} /> 오늘의 출석 기준</div>
+            {!editingConfig ? (
+              <button onClick={() => { setConfigDraft(config.map(c => ({ ...c }))); setEditingConfig(true); }} className="text-white/40 hover:text-white p-1 flex items-center gap-1 text-xs font-bold" title="출석 시간 수정"><Pencil size={14} /> 수정</button>
+            ) : (
+              <div className="flex gap-1">
+                <button onClick={saveConfigDraft} disabled={savingConfig} className="px-2 py-1 rounded-lg bg-emerald-600 text-xs font-bold flex items-center gap-1 disabled:opacity-60"><Check size={14} /> {savingConfig ? '저장 중…' : '저장'}</button>
+                <button onClick={() => setEditingConfig(false)} className="p-1.5 rounded-lg bg-white/10"><X size={14} /></button>
+              </div>
+            )}
+          </div>
+          {editingConfig && (
+            <div className="space-y-2 mb-2">
+              {configDraft.map((c, i) => (
+                <div key={c.id} className="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2">
+                  <span className="font-black w-16 shrink-0">{typeLabel(c.type)}</span>
+                  <input type="time" value={c.startTime}
+                    onChange={e => setConfigDraft(d => d.map((x, j) => (j === i ? { ...x, startTime: e.target.value } : x)))}
+                    className="bg-slate-800 border border-white/10 rounded-lg px-2 py-1.5 font-bold tabular-nums [color-scheme:dark]" />
+                  <span className="text-sm text-white/60 shrink-0">시작,</span>
+                  <input type="number" min={0} max={120} value={c.lateThresholdMinutes}
+                    onChange={e => setConfigDraft(d => d.map((x, j) => (j === i ? { ...x, lateThresholdMinutes: Number(e.target.value) } : x)))}
+                    className="w-16 bg-slate-800 border border-white/10 rounded-lg px-2 py-1.5 font-bold tabular-nums" />
+                  <span className="text-sm text-white/60 shrink-0">분 후 지각</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className={`space-y-2 ${editingConfig ? 'hidden' : ''}`}>
             {config.map(c => (
               <div key={c.id} className={`flex items-center justify-between rounded-xl px-4 py-3 ${c.type === type ? 'bg-blue-600' : 'bg-white/5'}`}>
                 <span className="font-black">{typeLabel(c.type)} 출석</span>
@@ -385,7 +437,9 @@ const KeypadAttendance: React.FC = () => {
               </div>
             ))}
           </div>
-          <div className="text-xs text-white/40 mt-2">시간 변경: 출석관리 → 설정</div>
+          {configMsg
+            ? <div className={`text-xs font-bold mt-2 ${configMsg.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{configMsg.text}</div>
+            : <div className="text-xs text-white/40 mt-2">출석관리 → 설정 또는 [수정]에서 바꿀 수 있습니다</div>}
         </div>
 
         <div className="rounded-2xl bg-white/5 p-4 flex-1 min-h-[140px]">
