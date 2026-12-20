@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Calendar, Search, ChevronLeft, ChevronRight, UserCheck, AlertCircle, Clock, CheckCircle2, QrCode, Settings, Save, X, Camera, Scan, Trash2, RefreshCw, Square, CheckSquare, Printer, Download, Users } from 'lucide-react';
+import { Calendar, Search, ChevronLeft, ChevronRight, UserCheck, AlertCircle, Clock, CheckCircle2, QrCode, Settings, Save, X, Camera, Scan, Trash2, RefreshCw, Square, CheckSquare, Printer, Download, Users, Keyboard } from 'lucide-react';
 import jsQR from 'jsqr';
 import { io } from '../socketClient';
 import * as XLSX from 'xlsx';
@@ -9,6 +9,7 @@ import { AttendanceStatus, AttendanceType, AttendanceRecord, ClassTimeConfig, St
 import { sheetService } from '../sheetService';
 import { Dialog } from '../components/Dialog';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import { KeypadKiosk, KeypadAttendanceResult } from '../components/KeypadKiosk';
 
 const Attendance: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState(MOCK_CLASSES[0].id);
@@ -30,6 +31,7 @@ const Attendance: React.FC = () => {
   const configRef = useRef(config);
   useEffect(() => { configRef.current = config; }, [config]);
   const [showConfigModal, setShowConfigModal] = useState(false);
+  const [isKeypadOpen, setIsKeypadOpen] = useState(false);
 
   const socketRef = useRef<any>(null);
 
@@ -74,6 +76,41 @@ const Attendance: React.FC = () => {
         console.error("Failed to parse saved config", e);
       }
     }
+    // 구글시트(Attendance_Config)에 저장된 출석 시간 설정이 있으면 그것을 우선 사용 (모든 기기 공통)
+    try {
+      if (sheetService.isConnected()) {
+        const rows: any[] | null = await sheetService.fetchTable('Attendance_Config', true);
+        if (rows && Array.isArray(rows) && rows.length > 0) {
+          const pick = (item: any, keys: string[]) => {
+            for (const k of keys) { if (item[k] !== undefined && item[k] !== '') return item[k]; }
+            return '';
+          };
+          const toHHMM = (v: any) => {
+            const str = String(v || '');
+            const m = str.match(/(\d{1,2}):(\d{2})/);
+            if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
+            return str;
+          };
+          const sheetConfig: ClassTimeConfig[] = rows.map((r: any, i: number) => {
+            const typeText = String(pick(r, ['구분', 'type']));
+            const type = (typeText === '기능' || typeText === AttendanceType.FUNCTIONAL) ? AttendanceType.FUNCTIONAL : AttendanceType.SPECIAL;
+            return {
+              id: String(pick(r, ['설정ID', 'id']) || i + 1),
+              courseId: 'default',
+              type,
+              startTime: toHHMM(pick(r, ['시작시간', 'startTime'])) || '09:00',
+              lateThresholdMinutes: Number(pick(r, ['지각허용분', 'lateThresholdMinutes'])) || 0,
+            };
+          }).filter(c => /^\d{2}:\d{2}$/.test(c.startTime));
+          if (sheetConfig.length > 0) {
+            setConfig(sheetConfig);
+            localStorage.setItem('attendanceConfig', JSON.stringify(sheetConfig));
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Attendance_Config 시트를 불러오지 못했습니다 (기기 저장값 사용)', e);
+    }
   }, []);
 
   const handleSaveConfig = async () => {
@@ -81,6 +118,23 @@ const Attendance: React.FC = () => {
     localStorage.setItem('attendanceConfig', JSON.stringify(config));
     if (socketRef.current) {
       socketRef.current.emit('attendance-config-update', config);
+    }
+    // 구글시트에도 저장 → 키패드용 태블릿 등 다른 기기도 같은 시간 기준 사용
+    try {
+      if (sheetService.isConnected()) {
+        const ok = await sheetService.sendAction('Attendance_Config', 'overwrite', {
+          headers: ['설정ID', '구분', '시작시간', '지각허용분'],
+          rows: config.map(c => ({
+            '설정ID': c.id,
+            '구분': c.type === AttendanceType.SPECIAL ? '스패셜' : '기능',
+            '시작시간': "'" + c.startTime,
+            '지각허용분': c.lateThresholdMinutes,
+          })),
+        });
+        if (!ok) showDialog('error', '출석 시간 설정을 구글시트에 저장하지 못했습니다. (이 기기에는 저장됨)');
+      }
+    } catch (e) {
+      console.error('Attendance_Config save error', e);
     }
   };
 
@@ -631,7 +685,7 @@ const Attendance: React.FC = () => {
       }
   };
 
-  const updateAttendanceStatus = (student: Student) => {
+  const updateAttendanceStatus = (student: Student, silent: boolean = false): KeypadAttendanceResult => {
     const now = new Date();
     const currentTimeString = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`; // HH:mm
 
@@ -663,7 +717,7 @@ const Attendance: React.FC = () => {
         if (record.status === AttendanceStatus.PRESENT || record.status === AttendanceStatus.LATE) {
             const alreadyStatusText = record.status === AttendanceStatus.LATE ? '이미 지각처리 되었습니다' : '이미 출석처리 되었습니다';
             
-            if ('speechSynthesis' in window) {
+            if (!silent && 'speechSynthesis' in window) {
               window.speechSynthesis.cancel();
               const utterance = new SpeechSynthesisUtterance(alreadyStatusText);
               utterance.lang = 'ko-KR';
@@ -672,7 +726,7 @@ const Attendance: React.FC = () => {
             
             setScanMessage(`${student.name} 학생은 ${alreadyStatusText}.`);
             setTimeout(() => setScanMessage(''), 3000);
-            return; // 더 이상 업데이트하지 않음
+            return record.status === AttendanceStatus.LATE ? 'already-late' : 'already-present'; // 더 이상 업데이트하지 않음
         }
 
         // Update existing
@@ -727,7 +781,7 @@ const Attendance: React.FC = () => {
     }, 10000);
 
     const statusText = status === AttendanceStatus.LATE ? '지각입니다' : '출석입니다';
-    if ('speechSynthesis' in window) {
+    if (!silent && 'speechSynthesis' in window) {
       // Cancel any ongoing speech to prevent queuing up too many
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(statusText);
@@ -740,7 +794,17 @@ const Attendance: React.FC = () => {
 
     // Auto-save
     saveAttendanceRecord(updatedRecord);
+    return status === AttendanceStatus.LATE ? 'late' : 'present';
   };
+
+  const keypadLabel = (() => {
+    const c = config.find(x => x.type === currentType) || config[0];
+    if (!c) return '';
+    const [h, m] = c.startTime.split(':').map(Number);
+    const d = new Date(); d.setHours(h, m + Number(c.lateThresholdMinutes || 0), 0, 0);
+    const lateFrom = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `${currentType === AttendanceType.SPECIAL ? '스패셜' : '기능'} 출석 · ${c.startTime} 시작 · ${lateFrom} 이후 지각`;
+  })();
 
   const processQrScan = (scannedData: string) => {
     let studentId = scannedData;
@@ -1287,6 +1351,13 @@ const Attendance: React.FC = () => {
                         </div>
                     </button>
 
+                    <button 
+                        onClick={() => setIsKeypadOpen(true)}
+                        className="w-full py-4 bg-blue-600 text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-700 transition-all shadow-md active:scale-95"
+                    >
+                        <Keyboard size={20} /> 키패드 출석 · 등록 확인 (전화번호)
+                    </button>
+
                     <div className="flex items-center gap-2">
                         <div className="h-px bg-slate-200 flex-1"></div>
                         <span className="text-xs font-bold text-slate-400">또는 수강생 성명 직접 입력</span>
@@ -1621,6 +1692,14 @@ const Attendance: React.FC = () => {
       )}
 
       {/* Configuration Modal */}
+      <KeypadKiosk
+        open={isKeypadOpen}
+        onClose={() => setIsKeypadOpen(false)}
+        attendanceStudents={students}
+        onAttendance={(student) => updateAttendanceStatus(student, true)}
+        attendanceLabel={keypadLabel}
+      />
+
       {showConfigModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95">
