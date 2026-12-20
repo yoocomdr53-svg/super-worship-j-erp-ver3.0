@@ -75,38 +75,111 @@ export const parseConfigRows = (rows: any[] | null | undefined): ClassTimeConfig
   return Array.from(byType.values()).sort((a, b) => (a.type === AttendanceType.SPECIAL ? -1 : 1) - (b.type === AttendanceType.SPECIAL ? -1 : 1));
 };
 
-/** 시트에서 설정 불러오기 (없거나 실패하면 null) */
-export const loadAttendanceConfig = async (force = true): Promise<ClassTimeConfig[] | null> => {
+const LOCAL_KEY = 'attendanceConfig';
+const LOCAL_TS_KEY = 'attendanceConfigSavedAt';
+
+/** 시트에서 설정 불러오기 (없거나 실패하면 null) — 마지막 수정 시각도 함께 */
+export const loadAttendanceConfigWithTime = async (force = true): Promise<{ config: ClassTimeConfig[]; updatedAt: number } | null> => {
   try {
     if (!sheetService.isConnected()) return null;
     const rows: any[] | null = await sheetService.fetchTable('Attendance_Config', force);
     const parsed = parseConfigRows(rows);
-    return parsed.length > 0 ? parsed : null;
+    if (parsed.length === 0) return null;
+    let updatedAt = 0;
+    (rows || []).forEach((r: any) => {
+      const t = Date.parse(String(pick(r, ['수정시각', 'updatedAt'])));
+      if (!isNaN(t) && t > updatedAt) updatedAt = t;
+    });
+    return { config: parsed, updatedAt };
   } catch (e) {
     console.warn('Attendance_Config 불러오기 실패', e);
     return null;
   }
 };
 
+export const loadAttendanceConfig = async (force = true): Promise<ClassTimeConfig[] | null> =>
+  (await loadAttendanceConfigWithTime(force))?.config || null;
+
+/** 이 기기에 저장된 설정 */
+export const getLocalAttendanceConfig = (): { config: ClassTimeConfig[]; savedAt: number } | null => {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (!raw) return null;
+    const config = JSON.parse(raw);
+    if (!Array.isArray(config) || config.length === 0) return null;
+    return { config, savedAt: Number(localStorage.getItem(LOCAL_TS_KEY)) || 0 };
+  } catch (e) { return null; }
+};
+
+const setLocal = (config: ClassTimeConfig[], savedAt: number) => {
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(config));
+    localStorage.setItem(LOCAL_TS_KEY, String(savedAt));
+  } catch (e) {}
+};
+
+/** 기본 목록(스패셜/기능)에 새 값 덮어쓰기 */
+export const mergeConfig = (base: ClassTimeConfig[], incoming: ClassTimeConfig[]): ClassTimeConfig[] => {
+  const merged = base.map(p => {
+    const f = incoming.find(c => c.type === p.type);
+    return f ? { ...p, startTime: f.startTime, lateThresholdMinutes: f.lateThresholdMinutes } : p;
+  });
+  incoming.forEach(c => { if (!merged.find(m => m.type === c.type)) merged.push(c); });
+  return merged;
+};
+
 /**
- * 시트에 설정 저장
+ * 시트에 설정 저장 후, 다시 읽어서 정말 들어갔는지 확인
  * - 구분(스패셜/기능) 줄을 찾아 고치고, 없으면 새 줄을 추가합니다.
  * - 시간은 앞에 ' 를 붙여 글자로 저장 → 구글시트가 시간 형식으로 바꾸지 않음
  * - 예전 시트의 '지각기준분' 열과 새 '지각허용분' 열을 모두 채웁니다.
  */
-export const saveAttendanceConfig = async (config: ClassTimeConfig[]): Promise<boolean> => {
-  if (!sheetService.isConnected()) return false;
-  let allOk = true;
+export const saveAttendanceConfig = async (config: ClassTimeConfig[]): Promise<{ ok: boolean; message: string }> => {
+  const savedAt = Date.now();
+  setLocal(config, savedAt);
+  if (!sheetService.isConnected()) return { ok: false, message: '구글시트에 연결되어 있지 않아 이 기기에만 저장되었습니다.' };
   for (const c of config) {
     const ok = await sheetService.sendAction('Attendance_Config', 'update', {
       '구분': TYPE_TEXT(c.type),
       '시작시간': "'" + c.startTime,
       '지각기준분': Number(c.lateThresholdMinutes) || 0,
       '지각허용분': Number(c.lateThresholdMinutes) || 0,
+      '수정시각': new Date(savedAt).toISOString(),
     });
-    if (!ok) allOk = false;
+    if (!ok) return { ok: false, message: '구글시트 저장에 실패했습니다. 이 기기에는 저장되었고, 다음에 화면을 열 때 다시 시도합니다.' };
   }
-  return allOk;
+  // 저장 확인
+  const check = await loadAttendanceConfig(true);
+  const same = !!check && config.every(c => {
+    const f = check.find(x => x.type === c.type);
+    return f && f.startTime === c.startTime && Number(f.lateThresholdMinutes) === Number(c.lateThresholdMinutes);
+  });
+  return same
+    ? { ok: true, message: '구글시트에 저장되었습니다. 키패드 출석 등 모든 기기에 적용됩니다.' }
+    : { ok: false, message: '구글시트에 저장했지만 확인 결과 값이 다릅니다. 잠시 후 다시 저장해 주세요.' };
+};
+
+/**
+ * 화면을 열 때 쓸 설정 결정
+ * - 시트와 이 기기 중 더 최근에 저장된 쪽을 사용
+ * - 이 기기 값이 더 최근인데 시트에 없으면(예: 저장 실패) 시트에 다시 저장 시도
+ */
+export const syncAttendanceConfig = async (base: ClassTimeConfig[]): Promise<ClassTimeConfig[]> => {
+  const local = getLocalAttendanceConfig();
+  const sheet = await loadAttendanceConfigWithTime(true);
+  if (sheet && (!local || sheet.updatedAt >= local.savedAt)) {
+    const merged = mergeConfig(base, sheet.config);
+    setLocal(merged, sheet.updatedAt);
+    return merged;
+  }
+  if (local) {
+    const merged = mergeConfig(base, local.config);
+    if (local.savedAt > 0 && sheetService.isConnected()) {
+      saveAttendanceConfig(merged).catch(() => {});
+    }
+    return merged;
+  }
+  return base;
 };
 
 /** 지금 이 순간 지각인지 */
