@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Calendar, Search, ChevronLeft, ChevronRight, UserCheck, AlertCircle, Clock, CheckCircle2, QrCode, Settings, Save, X, Camera, Scan, Trash2, RefreshCw, Square, CheckSquare, Printer, Download, Users, Keyboard } from 'lucide-react';
 import jsQR from 'jsqr';
 import { io } from '../socketClient';
@@ -9,11 +10,11 @@ import { AttendanceStatus, AttendanceType, AttendanceRecord, ClassTimeConfig, St
 import { sheetService } from '../sheetService';
 import { Dialog } from '../components/Dialog';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-import { KeypadKiosk, KeypadAttendanceResult } from '../components/KeypadKiosk';
+import { KeypadAttendanceResult } from '../components/KeypadKiosk';
 
 const Attendance: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState(MOCK_CLASSES[0].id);
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   const [currentType, setCurrentType] = useState<AttendanceType>(AttendanceType.SPECIAL);
   
   // Students State
@@ -31,7 +32,7 @@ const Attendance: React.FC = () => {
   const configRef = useRef(config);
   useEffect(() => { configRef.current = config; }, [config]);
   const [showConfigModal, setShowConfigModal] = useState(false);
-  const [isKeypadOpen, setIsKeypadOpen] = useState(false);
+  const navigate = useNavigate();
 
   const socketRef = useRef<any>(null);
 
@@ -396,8 +397,9 @@ const Attendance: React.FC = () => {
             const currentConfig = configRef.current;
             const typeConfig = currentConfig.find(c => c.type === currentType) || currentConfig[0];
             const now = new Date();
-            const isToday = date === now.toISOString().split('T')[0];
-            const isPast = new Date(date) < new Date(now.toISOString().split('T')[0]);
+            const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const isToday = date === todayLocal;
+            const isPast = date < todayLocal;
             
             let shouldAutoAbsent = isPast;
             if (currentType === AttendanceType.FUNCTIONAL) {
@@ -797,14 +799,6 @@ const Attendance: React.FC = () => {
     return status === AttendanceStatus.LATE ? 'late' : 'present';
   };
 
-  const keypadLabel = (() => {
-    const c = config.find(x => x.type === currentType) || config[0];
-    if (!c) return '';
-    const [h, m] = c.startTime.split(':').map(Number);
-    const d = new Date(); d.setHours(h, m + Number(c.lateThresholdMinutes || 0), 0, 0);
-    const lateFrom = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    return `${currentType === AttendanceType.SPECIAL ? '스패셜' : '기능'} 출석 · ${c.startTime} 시작 · ${lateFrom} 이후 지각`;
-  })();
 
   const processQrScan = (scannedData: string) => {
     let studentId = scannedData;
@@ -1352,7 +1346,7 @@ const Attendance: React.FC = () => {
                     </button>
 
                     <button 
-                        onClick={() => setIsKeypadOpen(true)}
+                        onClick={() => navigate('/keypad-attendance')}
                         className="w-full py-4 bg-blue-600 text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-700 transition-all shadow-md active:scale-95"
                     >
                         <Keyboard size={20} /> 키패드 출석 · 등록 확인 (전화번호)
@@ -1692,14 +1686,6 @@ const Attendance: React.FC = () => {
       )}
 
       {/* Configuration Modal */}
-      <KeypadKiosk
-        open={isKeypadOpen}
-        onClose={() => setIsKeypadOpen(false)}
-        attendanceStudents={students}
-        onAttendance={(student) => updateAttendanceStatus(student, true)}
-        attendanceLabel={keypadLabel}
-      />
-
       {showConfigModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95">
