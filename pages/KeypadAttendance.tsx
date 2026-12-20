@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Delete, UserCheck, ClipboardCheck, Loader2, LogOut, Pencil, Check, X, Clock, RefreshCw } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { speakKo } from '../components/KeypadKiosk';
+import { loadAttendanceConfig, isLateNow } from '../attendanceConfig';
 import { AttendanceType, ClassTimeConfig, Student } from '../types';
 
 /**
@@ -52,11 +53,6 @@ const normalizeDate = (s: string) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const d = new Date(s);
   return isNaN(d.getTime()) ? s : localDate(d);
-};
-
-const toHHMM = (v: any) => {
-  const m = String(v || '').match(/(\d{1,2}):(\d{2})/);
-  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
 };
 
 const formatPhone = (d: string) => {
@@ -184,22 +180,18 @@ const KeypadAttendance: React.FC = () => {
     }
 
     // 출석 시간 기준 (출석관리 > 설정에서 저장한 값)
-    try {
-      const rows: any[] | null = await sheetService.fetchTable('Attendance_Config', force);
-      if (rows && rows.length > 0) {
-        const c = rows.map((r: any, i: number) => {
-          const t = String(getValue(r, ['구분', 'type']));
-          return {
-            id: String(getValue(r, ['설정ID', 'id']) || i + 1),
-            courseId: 'default',
-            type: (t === '기능' || t === AttendanceType.FUNCTIONAL) ? AttendanceType.FUNCTIONAL : AttendanceType.SPECIAL,
-            startTime: toHHMM(getValue(r, ['시작시간', 'startTime'])),
-            lateThresholdMinutes: Number(getValue(r, ['지각허용분', 'lateThresholdMinutes'])) || 0,
-          } as ClassTimeConfig;
-        }).filter(x => /^\d{2}:\d{2}$/.test(x.startTime));
-        if (c.length > 0) { setConfig(c); localStorage.setItem('attendanceConfig', JSON.stringify(c)); }
-      }
-    } catch (e) { /* 시트가 아직 없으면 기기 저장값 사용 */ }
+    const sheetConfig = await loadAttendanceConfig(force);
+    if (sheetConfig) {
+      setConfig(prev => {
+        const base = prev.length > 0 ? prev : DEFAULT_CONFIG;
+        const merged = base.map(p => {
+          const found = sheetConfig.find(c => c.type === p.type);
+          return found ? { ...p, startTime: found.startTime, lateThresholdMinutes: found.lateThresholdMinutes } : p;
+        });
+        localStorage.setItem('attendanceConfig', JSON.stringify(merged));
+        return merged;
+      });
+    }
 
     // 안내 문구
     try {
@@ -245,9 +237,7 @@ const KeypadAttendance: React.FC = () => {
     }
 
     const c = currentConfig;
-    const [h, m] = c.startTime.split(':').map(Number);
-    const limit = new Date(); limit.setHours(h, m + Number(c.lateThresholdMinutes || 0), 0, 0);
-    const isLate = new Date() > limit;
+    const isLate = isLateNow(c);
     const statusText = isLate ? '지각' : '출석';
 
     const recordId = existing?.id || `${student.id}-${type === AttendanceType.SPECIAL ? 'S' : 'F'}-${d.replace(/-/g, '').slice(2)}`;
