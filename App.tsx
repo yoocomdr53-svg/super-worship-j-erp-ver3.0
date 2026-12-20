@@ -38,6 +38,7 @@ import Classes from './pages/Classes';
 import Chat from './pages/Chat';
 import Attendance from './pages/Attendance';
 import KeypadAttendance from './pages/KeypadAttendance';
+import UpdateNotifier from './components/UpdateNotifier';
 import Payments from './pages/Payments';
 import Registrations from './pages/Registrations';
 import Admissions from './pages/Admissions';
@@ -570,11 +571,12 @@ const App: React.FC = () => {
 
   // 로그인 화면 처리
   if (!user && !isBoardRoute) {
-      return <Login onLogin={handleLogin} logoutReason={logoutReason} />;
+      return <><UpdateNotifier /><Login onLogin={handleLogin} logoutReason={logoutReason} /></>;
   }
 
   return (
     <>
+      <UpdateNotifier />
       <Routes>
         <Route path="*" element={
           <>
