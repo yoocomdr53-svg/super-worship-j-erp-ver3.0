@@ -3,7 +3,7 @@ import { Student, Teacher, Course, ClassInfo, Lead, LeadStatus, Payment, Registr
 import { 
       FileBarChart, LayoutDashboard, Users, UserPlus, ScanBarcode, IdCard, 
   BookOpen, CalendarCheck, MessageSquare, ClipboardCheck, CreditCard, 
-  Landmark, Shield, SettingsIcon, Camera, Scan, FileSignature, ArrowUpRight
+  Landmark, Shield, SettingsIcon, Camera, Scan, FileSignature, ArrowUpRight, Keyboard
 } from 'lucide-react';
 
 export const MENU_ITEMS = [
@@ -21,6 +21,7 @@ export const MENU_ITEMS = [
   { id: 'classes', path: '/classes', label: '강의관리', icon: BookOpen, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
   { id: 'chat', path: '/chat', label: '팀별 채팅', icon: MessageSquare, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
   { id: 'attendance', path: '/attendance', label: '출석관리', icon: CalendarCheck, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'] },
+  { id: 'keypad_attendance', path: '/keypad-attendance', label: '키패드 출석', icon: Keyboard, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'] },
   
   { id: 'leads', path: '/leads', label: 'CRM관리', icon: MessageSquare, category: '마케팅 및 입학', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
   { id: 'admissions', path: '/admissions', label: '입학관리', icon: ClipboardCheck, category: '마케팅 및 입학', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
