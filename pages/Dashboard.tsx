@@ -35,7 +35,8 @@ import {
   ChevronUp,
   Megaphone,
   Settings,
-  ExternalLink
+  ExternalLink,
+  Keyboard
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList, PieChart, Pie, Legend } from 'recharts';
 import { MOCK_STUDENTS, MOCK_REGISTRATIONS, MOCK_LEADS, MOCK_PAYMENTS } from '../constants';
@@ -383,6 +384,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, permissions, menuItems }) =
     { id: 'registration_scanner', icon: Scan, label: "등록 QR", color: "blue", onClick: () => navigate('/registration-scanner') },
     { id: 'finance_payments', icon: Wallet, label: "수납관리", color: "emerald", onClick: () => navigate('/payments') },
     { id: 'attendance', icon: ClipboardCheck, label: "출석체크", color: "teal", onClick: () => navigate('/attendance') },
+    { id: 'keypad_attendance', icon: Keyboard, label: "키패드 출석", color: "blue", onClick: () => navigate('/keypad-attendance') },
     { id: 'expenditures', icon: Landmark, label: "전자결재/지출관리", color: "rose", onClick: () => navigate('/expenditures') },
     { id: 'invoices', icon: AlertCircle, label: "미수관리", color: "fuchsia", onClick: () => navigate('/invoices') },
     { id: 'accounts', icon: Shield, label: "계정및권한", color: "purple", onClick: () => navigate('/accounts') },
