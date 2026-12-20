@@ -11,6 +11,7 @@ import { sheetService } from '../sheetService';
 import { Dialog } from '../components/Dialog';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { KeypadAttendanceResult } from '../components/KeypadKiosk';
+import { loadAttendanceConfig, saveAttendanceConfig } from '../attendanceConfig';
 
 const Attendance: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState(MOCK_CLASSES[0].id);
@@ -78,39 +79,16 @@ const Attendance: React.FC = () => {
       }
     }
     // 구글시트(Attendance_Config)에 저장된 출석 시간 설정이 있으면 그것을 우선 사용 (모든 기기 공통)
-    try {
-      if (sheetService.isConnected()) {
-        const rows: any[] | null = await sheetService.fetchTable('Attendance_Config', true);
-        if (rows && Array.isArray(rows) && rows.length > 0) {
-          const pick = (item: any, keys: string[]) => {
-            for (const k of keys) { if (item[k] !== undefined && item[k] !== '') return item[k]; }
-            return '';
-          };
-          const toHHMM = (v: any) => {
-            const str = String(v || '');
-            const m = str.match(/(\d{1,2}):(\d{2})/);
-            if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
-            return str;
-          };
-          const sheetConfig: ClassTimeConfig[] = rows.map((r: any, i: number) => {
-            const typeText = String(pick(r, ['구분', 'type']));
-            const type = (typeText === '기능' || typeText === AttendanceType.FUNCTIONAL) ? AttendanceType.FUNCTIONAL : AttendanceType.SPECIAL;
-            return {
-              id: String(pick(r, ['설정ID', 'id']) || i + 1),
-              courseId: 'default',
-              type,
-              startTime: toHHMM(pick(r, ['시작시간', 'startTime'])) || '09:00',
-              lateThresholdMinutes: Number(pick(r, ['지각허용분', 'lateThresholdMinutes'])) || 0,
-            };
-          }).filter(c => /^\d{2}:\d{2}$/.test(c.startTime));
-          if (sheetConfig.length > 0) {
-            setConfig(sheetConfig);
-            localStorage.setItem('attendanceConfig', JSON.stringify(sheetConfig));
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('Attendance_Config 시트를 불러오지 못했습니다 (기기 저장값 사용)', e);
+    const sheetConfig = await loadAttendanceConfig(true);
+    if (sheetConfig) {
+      setConfig(prev => {
+        const merged = prev.map(p => {
+          const found = sheetConfig.find(c => c.type === p.type);
+          return found ? { ...p, startTime: found.startTime, lateThresholdMinutes: found.lateThresholdMinutes } : p;
+        });
+        localStorage.setItem('attendanceConfig', JSON.stringify(merged));
+        return merged;
+      });
     }
   }, []);
 
@@ -123,16 +101,9 @@ const Attendance: React.FC = () => {
     // 구글시트에도 저장 → 키패드용 태블릿 등 다른 기기도 같은 시간 기준 사용
     try {
       if (sheetService.isConnected()) {
-        const ok = await sheetService.sendAction('Attendance_Config', 'overwrite', {
-          headers: ['설정ID', '구분', '시작시간', '지각허용분'],
-          rows: config.map(c => ({
-            '설정ID': c.id,
-            '구분': c.type === AttendanceType.SPECIAL ? '스패셜' : '기능',
-            '시작시간': "'" + c.startTime,
-            '지각허용분': c.lateThresholdMinutes,
-          })),
-        });
+        const ok = await saveAttendanceConfig(config);
         if (!ok) showDialog('error', '출석 시간 설정을 구글시트에 저장하지 못했습니다. (이 기기에는 저장됨)');
+        else showDialog('success', `출석 시간이 저장되었습니다.\n${config.map(c => `${c.type === AttendanceType.SPECIAL ? '스패셜' : '기능'}: ${c.startTime} 시작, ${c.lateThresholdMinutes}분 지나면 지각`).join('\n')}`);
       }
     } catch (e) {
       console.error('Attendance_Config save error', e);
