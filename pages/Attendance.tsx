@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Search, ChevronLeft, ChevronRight, UserCheck, AlertCircle, Clock, CheckCircle2, QrCode, Settings, Save, X, Camera, Scan, Trash2, RefreshCw, Square, CheckSquare, Printer, Download, Users, Keyboard } from 'lucide-react';
+import { Calendar, Search, ChevronLeft, ChevronRight, UserCheck, AlertCircle, Clock, CheckCircle2, QrCode, Settings, Save, X, Camera, Scan, Trash2, RefreshCw, Square, CheckSquare, Printer, Download, Users, Keyboard, CalendarClock } from 'lucide-react';
 import jsQR from 'jsqr';
 import { io } from '../socketClient';
 import * as XLSX from 'xlsx';
@@ -919,6 +919,78 @@ const Attendance: React.FC = () => {
     }
   };
 
+  // ===== 출석 기록 날짜 변경 (수퍼관리자 전용) =====
+  const currentUser = (() => { try { return JSON.parse(localStorage.getItem('EDUPRO_USER') || 'null'); } catch (e) { return null; } })();
+  const isSuperAdmin = String(currentUser?.role || '').replace(/\s+/g, '').toLowerCase() === 'superadmin';
+  const [dateEditRecord, setDateEditRecord] = useState<AttendanceRecord | null>(null);
+  const [dateEditValue, setDateEditValue] = useState('');
+  const [dateEditSaving, setDateEditSaving] = useState(false);
+
+  const openDateEdit = (record: AttendanceRecord) => {
+      if (!isSuperAdmin) { showDialog('error', '출석 날짜는 수퍼관리자만 변경할 수 있습니다.'); return; }
+      if (!existingRecordIdsRef.current.has(record.id)) { showDialog('alert', '구글시트에 저장된 출석 기록만 날짜를 바꿀 수 있습니다.'); return; }
+      setDateEditRecord(record);
+      setDateEditValue(record.date);
+  };
+
+  const handleChangeRecordDate = async () => {
+      const record = dateEditRecord;
+      if (!record) return;
+      // 화면에서 한 번 더 권한 확인 (수퍼관리자 외에는 절대 변경 불가)
+      const me = (() => { try { return JSON.parse(localStorage.getItem('EDUPRO_USER') || 'null'); } catch (e) { return null; } })();
+      if (String(me?.role || '').replace(/\s+/g, '').toLowerCase() !== 'superadmin') {
+          setDateEditRecord(null);
+          showDialog('error', '출석 날짜는 수퍼관리자만 변경할 수 있습니다.');
+          return;
+      }
+      const newDate = dateEditValue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) { showDialog('error', '날짜를 선택하세요.'); return; }
+      if (newDate === record.date) { setDateEditRecord(null); return; }
+
+      const targetSheet = record.type === AttendanceType.SPECIAL ? 'Special_Attendance' : 'Functional_Attendance';
+      const typeShort = record.type === AttendanceType.SPECIAL ? 'S' : 'F';
+      const newId = `${record.studentId}-${typeShort}-${newDate.replace(/-/g, '').slice(2)}`;
+      setDateEditSaving(true);
+      try {
+          // 옮길 날짜에 같은 학생 기록이 이미 있으면 중단
+          const rows: any[] = (await sheetService.fetchTable(targetSheet, true)) || [];
+          const clash = rows.some(r => {
+              const rid = String(getValue(r, ['ID', '출석ID', 'id']) || '');
+              const sid = String(getValue(r, ['수강생번호', 'studentId']) || '').trim();
+              const d = normalizeDate(String(getValue(r, ['날짜', 'date']) || ''));
+              return rid === newId || (sid === record.studentId && d === newDate);
+          });
+          if (clash) { showDialog('error', `${newDate}에 ${record.studentName} 학생의 출석 기록이 이미 있습니다.\n그 기록을 먼저 확인하세요.`); return; }
+
+          const statusMap: any = { [AttendanceStatus.PRESENT]: '출석', [AttendanceStatus.ABSENT]: '결석', [AttendanceStatus.LATE]: '지각', [AttendanceStatus.EXCUSED]: '공결' };
+          const newRow: any = {
+              'ID': newId,
+              '날짜': newDate,
+              '수강생번호': record.studentId,
+              '성명': record.studentName,
+              '구분': record.type === AttendanceType.SPECIAL ? '스패셜' : '기능',
+              '상태': statusMap[record.status] || '결석',
+              '입실시간': record.checkInTime || '',
+              '사유': record.reason || '',
+              '날짜변경기록': `${record.date} → ${newDate} (${me?.name || me?.email || '수퍼관리자'}, ${new Date().toLocaleString('ko-KR')})`,
+          };
+          if (record.type === AttendanceType.FUNCTIONAL) newRow['수강과목'] = record.courseName || '';
+
+          const added = await sheetService.sendAction(targetSheet, 'add', newRow);
+          if (!added) { showDialog('error', '구글시트에 저장하지 못했습니다. 잠시 후 다시 시도하세요.'); return; }
+          await sheetService.sendAction(targetSheet, 'delete', { 'ID': record.id, '출석ID': record.id, 'id': record.id });
+
+          setDateEditRecord(null);
+          showDialog('success', `${record.studentName} 학생의 출석 날짜를 ${record.date} → ${newDate}로 변경했습니다.`);
+          fetchDataRef.current(true);
+      } catch (e) {
+          console.error('date change error', e);
+          showDialog('error', '날짜 변경 중 오류가 났습니다.');
+      } finally {
+          setDateEditSaving(false);
+      }
+  };
+
   const handleDelete = async () => {
       if (selectedIds.length === 0) return;
       
@@ -1436,6 +1508,9 @@ const Attendance: React.FC = () => {
                                 <div>
                                     <div className="font-bold text-slate-800 text-lg">{record.studentName}</div>
                                     <div className="text-xs text-slate-400 font-mono">{record.studentId}</div>
+                                    {isSuperAdmin && existingRecordIds.has(record.id) && (
+                                        <button onClick={() => openDateEdit(record)} className="mt-1 text-[11px] font-bold text-indigo-600 flex items-center gap-1 no-print"><CalendarClock size={12} /> 날짜 변경</button>
+                                    )}
                                 </div>
                             </div>
                             <div className="text-right">
@@ -1531,6 +1606,9 @@ const Attendance: React.FC = () => {
                             <td className="px-6 py-4">
                                 <div className="font-bold text-slate-800">{record.studentName}</div>
                                 <div className="text-xs text-slate-400 font-mono">{record.studentId}</div>
+                                {isSuperAdmin && existingRecordIds.has(record.id) && (
+                                    <button onClick={() => openDateEdit(record)} className="mt-1 text-[11px] font-bold text-indigo-600 hover:underline flex items-center gap-1 no-print" title="출석 날짜 변경 (수퍼관리자 전용)"><CalendarClock size={12} /> 날짜 변경</button>
+                                )}
                             </td>
                             <td className="px-6 py-4">
                                 <div className="flex gap-1">
@@ -1651,6 +1729,34 @@ const Attendance: React.FC = () => {
       )}
 
       {/* Configuration Modal */}
+      {dateEditRecord && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex justify-between items-center">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2"><CalendarClock size={20} className="text-indigo-500" /> 출석 날짜 변경</h3>
+              <button onClick={() => setDateEditRecord(null)} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="text-sm text-slate-600">
+                <span className="font-bold text-slate-800">{dateEditRecord.studentName}</span> · {dateEditRecord.type === AttendanceType.SPECIAL ? '스패셜' : '기능'} ·
+                현재 날짜 <span className="font-mono font-bold">{dateEditRecord.date}</span>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1">바꿀 날짜</label>
+                <input type="date" value={dateEditValue} onChange={e => setDateEditValue(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <p className="text-xs text-slate-400">수퍼관리자만 변경할 수 있으며, 변경 내역은 구글시트 '날짜변경기록' 열에 남습니다.</p>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setDateEditRecord(null)} className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold">취소</button>
+                <button onClick={handleChangeRecordDate} disabled={dateEditSaving}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold disabled:opacity-60">{dateEditSaving ? '변경 중…' : '날짜 변경'}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showConfigModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95">
