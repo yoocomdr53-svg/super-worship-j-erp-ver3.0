@@ -37,6 +37,7 @@ import Leads from './pages/Leads';
 import Classes from './pages/Classes';
 import Chat from './pages/Chat';
 import Attendance from './pages/Attendance';
+import KeypadAttendance from './pages/KeypadAttendance';
 import Payments from './pages/Payments';
 import Registrations from './pages/Registrations';
 import Admissions from './pages/Admissions';
@@ -173,6 +174,7 @@ const Layout = ({ children, user, onLogout, permissions }: { children?: React.Re
 
   const isBoardRoute = location.pathname.startsWith('/status-board') || 
                        location.pathname.startsWith('/attendance-board') || 
+                       location.pathname.startsWith('/keypad-attendance') || 
                        location.pathname.startsWith('/photo-capture-window') ||
                        location.pathname.startsWith('/apply');
 
@@ -593,6 +595,7 @@ const App: React.FC = () => {
                 <Route path="/classes" element={<ProtectedRoute menuId="classes" user={user} permissions={permissions}><Classes /></ProtectedRoute>} />
                 <Route path="/chat" element={<ProtectedRoute menuId="chat" user={user} permissions={permissions}><Chat user={user} /></ProtectedRoute>} />
                 <Route path="/attendance" element={<ProtectedRoute menuId="attendance" user={user} permissions={permissions}><Attendance /></ProtectedRoute>} />
+                <Route path="/keypad-attendance" element={<ProtectedRoute menuId="keypad_attendance" user={user} permissions={permissions}><KeypadAttendance /></ProtectedRoute>} />
                 <Route path="/attendance-board" element={<ProtectedRoute menuId="attendance_board" user={user} permissions={permissions}><AttendanceBoard /></ProtectedRoute>} />
                 <Route path="/registration-scanner" element={<ProtectedRoute menuId="registration_scanner" user={user} permissions={permissions}><RegistrationScanner /></ProtectedRoute>} />
                 <Route path="/barcodes" element={<ProtectedRoute menuId="barcodes" user={user} permissions={permissions}><BarcodeManagement /></ProtectedRoute>} />
