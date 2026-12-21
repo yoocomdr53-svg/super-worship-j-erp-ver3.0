@@ -130,8 +130,8 @@ const PhotoCapture: React.FC = () => {
       const canvas = photoCanvasRef.current;
       const context = canvas.getContext('2d');
       if (context && video.videoWidth > 0 && video.videoHeight > 0) {
-        const MAX_WIDTH = 800;
-        const MAX_HEIGHT = 800;
+        const MAX_WIDTH = 1080; // 해상도 상향 (기존 800)
+        const MAX_HEIGHT = 1080;
         let width = video.videoWidth;
         let height = video.videoHeight;
         if (width > height) { if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; } } 
@@ -140,7 +140,7 @@ const PhotoCapture: React.FC = () => {
         context.translate(width, 0);
         context.scale(-1, 1);
         context.drawImage(video, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         setPhotoCapturedImage(dataUrl);
         stopPhotoCamera();
         
