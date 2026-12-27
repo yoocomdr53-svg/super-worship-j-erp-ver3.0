@@ -6,6 +6,9 @@ import {
   Landmark, Shield, SettingsIcon, Camera, Scan, FileSignature, ArrowUpRight, Keyboard
 } from 'lucide-react';
 
+/** 수강신청은 홈페이지(Super j Worship EDU)의 신청서로만 받음 → ERP 구글시트 Students 로 저장 */
+export const EDU_APPLICATION_URL = 'https://super-j-worship-edu-692390621988.asia-east1.run.app/application';
+
 export const MENU_ITEMS = [
   { id: 'status_board', path: '/status-board', label: '현황판', icon: FileBarChart, category: '현황판관리', defaultRoles: ['SuperAdmin', 'Admin'] },
   { id: 'attendance_board', path: '/attendance-board', label: '출석현황판', icon: FileBarChart, category: '현황판관리', defaultRoles: ['SuperAdmin', 'Admin'] },

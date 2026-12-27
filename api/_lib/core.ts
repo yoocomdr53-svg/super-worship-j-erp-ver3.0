@@ -164,7 +164,7 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
       return { status: 200, body: { success: true } };
     }
 
-    // 신규 수강생 등록 / 수강신청서 접수 / 미등록 상태 변경
+    // 신규 수강생 등록 / 미등록 상태 변경
     case 'notify-student': {
       if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
       if (!String(b.name || '').trim()) return { status: 400, body: { error: 'name required' } };
@@ -174,7 +174,6 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
       const sent = await sendTelegram(
         `<b>[${title}]</b>\n👤 이름: ${field(b.name)}\n📱 연락처: ${field(b.phone)}\n🎵 수강과목: ${field(b.course)}\n⛪ 소속: ${field(b.church)}\n` +
         `📌 상태: ${changed ? `${field(b.previousStatus)} → ` : ''}${field(status)}\n📝 경로: ${field(b.source)}` +
-        (b.notSaved ? '\n⚠️ 구글시트 저장에 실패했습니다. 위 연락처로 확인 후 직접 등록해 주세요.' : '') +
         `\n⏰ 시간: ${nowKst()}`
       );
       return { status: 200, body: { success: true, sent } };

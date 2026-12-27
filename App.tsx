@@ -54,7 +54,6 @@ import StatusBoard from './pages/StatusBoard'; // [New]
 import AttendanceBoard from './pages/AttendanceBoard';
 import RegistrationScanner from './pages/RegistrationScanner';
 import PhotoCaptureWindow from './pages/PhotoCaptureWindow';
-import PublicApply from './pages/PublicApply';
 import Notices from './pages/Notices';
 import { GlobalNotifier } from './components/GlobalNotifier';
 import MobileBottomNav from './components/MobileBottomNav';
@@ -63,7 +62,7 @@ import InAppBrowserOverlay from './components/InAppBrowserOverlay';
 import { sheetService } from './sheetService';
 import { reportOnLogin, scheduleFirstReport } from './unregisteredReport';
 import { User, MenuPermission } from './types'; 
-import { MENU_ITEMS } from './constants';
+import { EDU_APPLICATION_URL, MENU_ITEMS } from './constants';
 
 // 30분 자동 로그아웃 (기본값, 밀리초 단위)
 const DEFAULT_INACTIVITY_LIMIT = 30 * 60 * 1000;
@@ -177,8 +176,7 @@ const Layout = ({ children, user, onLogout, permissions }: { children?: React.Re
   const isBoardRoute = location.pathname.startsWith('/status-board') || 
                        location.pathname.startsWith('/attendance-board') || 
                        location.pathname.startsWith('/keypad-attendance') || 
-                       location.pathname.startsWith('/photo-capture-window') ||
-                       location.pathname.startsWith('/apply');
+                       location.pathname.startsWith('/photo-capture-window');
 
   return (
     <div className="flex h-[100dvh] bg-slate-50 overflow-hidden pt-[env(safe-area-inset-top)]">
@@ -553,9 +551,15 @@ const App: React.FC = () => {
   const isBoardRoute = useMemo(() => {
     return location.pathname.startsWith('/status-board') || 
            location.pathname.startsWith('/attendance-board') || 
-           location.pathname.startsWith('/photo-capture-window') ||
-           location.pathname.startsWith('/apply');
+           location.pathname.startsWith('/photo-capture-window');
   }, [location.pathname]);
+
+  // 예전 수강신청 링크(#/apply)는 홈페이지의 수강신청서로 연결
+  const isOldApplyLink = location.pathname.startsWith('/apply');
+  useEffect(() => {
+    if (isOldApplyLink) window.location.replace(EDU_APPLICATION_URL);
+  }, [isOldApplyLink]);
+  if (isOldApplyLink) return null;
 
   // 인증 로딩 화면
   if (loadingAuth) {
@@ -596,7 +600,6 @@ const App: React.FC = () => {
             <Layout user={user} onLogout={handleLogout} permissions={permissions}>
               <Routes>
                 <Route path="/photo-capture-window" element={<ProtectedRoute menuId="photo_capture_window" user={user} permissions={permissions}><PhotoCaptureWindow /></ProtectedRoute>} />
-                <Route path="/apply" element={<PublicApply />} />
                 <Route path="/" element={<ProtectedRoute menuId="dashboard" user={user} permissions={permissions}><Dashboard user={user} permissions={permissions} menuItems={MENU_ITEMS} /></ProtectedRoute>} />
                 <Route path="/approvals" element={<ProtectedRoute menuId="approvals" user={user} permissions={permissions}><Approvals user={user} /></ProtectedRoute>} />
                 <Route path="/leads" element={<ProtectedRoute menuId="leads" user={user} permissions={permissions}><Leads /></ProtectedRoute>} />
