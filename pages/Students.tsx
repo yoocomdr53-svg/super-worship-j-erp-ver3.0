@@ -515,6 +515,7 @@ const Students: React.FC = () => {
         (previousStatus === '미등록' || formData.status === '미등록');
       if (saved && (isNew || unregisteredChanged)) {
         notifyTelegram('notify-student', {
+          id: studentId,
           name: formData.name,
           phone: fullPhone,
           course: formData.course,

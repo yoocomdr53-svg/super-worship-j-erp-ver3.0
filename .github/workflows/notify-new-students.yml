@@ -1,0 +1,23 @@
+name: 홈페이지 신규 신청 텔레그램 알림
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: notify-new-students
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: 새 신청 확인
+        run: |
+          curl -sS --fail-with-body --max-time 65 --retry 2 --retry-delay 10 \
+            -X POST -H 'Content-Type: application/json' -d '{}' \
+            https://super-worship-j-erp-ver3-0.vercel.app/api/notify-new-students \
+            || echo "::warning::이번 확인에 실패했습니다. 5분 뒤 다시 확인합니다."

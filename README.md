@@ -52,6 +52,7 @@ git push -u origin main
 | 로그인/가입/로그아웃 텔레그램 알림 | ✅ | `api/` , `netlify/functions/` |
 | 신규 수강생·상담·수강등록 텔레그램 알림 | ✅ | ERP 에서 저장한 직후 바로 전송 (`telegramNotify.ts`) |
 | 수강신청 접수 | 홈페이지 | Super j Worship EDU 의 `/application` 신청서만 사용 (ERP 의 `#/apply` 는 그쪽으로 이동) |
+| 홈페이지 수강신청 텔레그램 알림 | ✅ | 5분마다 시트 확인 (`.github/workflows/notify-new-students.yml` → `/api/notify-new-students`), 보낸 사람은 `알림기록` 시트에 저장 |
 | 미등록 현황 텔레그램 알림 | ✅ | 기기별 첫 사용 5분 뒤 1회, 이후 로그인할 때마다 (`unregisteredReport.ts`) + 매일 오전 9시대(Vercel Cron, Netlify 제외) |
 | 입학 행정관리 출석·과제·성적 자동 집계 | ✅ | 100점 만점 계산은 `scoring.ts`, 저장은 `Assignments`·`Scores`·`Score_Settings` 시트(자동 생성) |
 | 실시간 채팅, QR 출석 즉시 동기화, 알림 팝업 | ⚠️ 꺼짐 | 새로고침/자동갱신으로 시트 반영 |

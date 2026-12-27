@@ -11,7 +11,9 @@
     { "path": "/api/notify-unregistered", "schedule": "0 0 * * *" }
   ],
   "functions": {
-    "api/notify-unregistered.ts": { "maxDuration": 60 }
+    "api/notify-unregistered.ts": { "maxDuration": 60 },
+    "api/notify-new-students.ts": { "maxDuration": 60 },
+    "api/notify-student.ts": { "maxDuration": 60 }
   },
   "headers": [
     {

@@ -103,25 +103,110 @@ export function buildUnregisteredReport(students: any[], now = new Date()): { co
   return { count: list.length, message };
 }
 
-async function fetchStudents(gasUrl: string): Promise<any[] | null> {
+async function fetchSheets(gasUrl: string, names: string[]): Promise<Record<string, any[]> | null> {
   try {
     const sep = gasUrl.includes('?') ? '&' : '?';
-    const res = await fetch(`${gasUrl}${sep}sheets=Students&cache_bust=${Date.now()}`, {
+    const res = await fetch(`${gasUrl}${sep}sheets=${encodeURIComponent(names.join(','))}&cache_bust=${Date.now()}`, {
       redirect: 'follow',
       signal: AbortSignal.timeout(45000),
     });
     const data: any = await res.json();
-    return Array.isArray(data?.Students) ? data.Students : null;
+    return names.every((n) => Array.isArray(data?.[n])) ? data : null;
   } catch (e) {
-    console.error('[Unregistered] sheet read failed', e);
+    console.error('[Sheet] read failed', e);
     return null;
   }
+}
+
+async function writeSheet(gasUrl: string, sheet: string, action: 'update' | 'delete' | 'overwrite', data: unknown): Promise<boolean> {
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, sheetName: sheet, sheet, data }),
+      signal: AbortSignal.timeout(30000),
+    });
+    const out: any = await res.json();
+    return out?.result === 'success' || out?.success === true;
+  } catch (e) {
+    console.error('[Sheet] write failed', e);
+    return false;
+  }
+}
+
+/** 신규 등록 알림을 이미 보낸 수강생 목록 시트 (중복 알림 방지) */
+const LOG_SHEET = '알림기록';
+const MAX_PER_RUN = 10;
+
+const studentKey = (s: any): string => {
+  const id = String(s['수강생번호'] || s['신청번호'] || '').trim();
+  const name = String(s['성명'] || s['이름'] || '').trim();
+  return id || `${name}/${String(s['전화번호'] || s['휴대폰번호'] || '').trim()}`;
+};
+const logRow = (key: string, name: unknown, note: string) => ({
+  '수강생번호': key, '성명': String(name ?? ''), '알림일시': nowKst(), '비고': note,
+});
+
+const studentMessage = (b: any): string => {
+  const status = String(b.status || '미등록').trim();
+  const changed = !!b.previousStatus;
+  const title = changed ? '수강생 상태 변경' : status === '미등록' ? '신규 등록 알림 · 미등록' : '신규 등록 알림';
+  return `<b>[${title}]</b>\n👤 이름: ${field(b.name)}\n📱 연락처: ${field(b.phone)}\n🎵 수강과목: ${field(b.course)}\n⛪ 소속: ${field(b.church)}\n` +
+    `📌 상태: ${changed ? `${field(b.previousStatus)} → ` : ''}${field(status)}\n📝 경로: ${field(b.source)}\n⏰ 시간: ${nowKst()}`;
+};
+
+/** 시트에 새로 들어온 수강생(홈페이지 신청 등) 중 아직 알리지 않은 사람만 전송 */
+async function notifyNewStudents(gasUrl: string): Promise<ApiResult> {
+  const data = await fetchSheets(gasUrl, ['Students', LOG_SHEET]);
+  if (!data) return { status: 502, body: { success: false, error: 'sheet read failed' } };
+  const students = data.Students.filter((s) => String(s['성명'] || s['이름'] || '').trim());
+
+  // 첫 실행: 기존 수강생은 이미 알린 것으로 기록만 함
+  if (data[LOG_SHEET].length === 0) {
+    const ok = await writeSheet(gasUrl, LOG_SHEET, 'overwrite', {
+      headers: ['수강생번호', '성명', '알림일시', '비고'],
+      rows: students.map((s) => logRow(studentKey(s), s['성명'] || s['이름'], '기존 수강생')),
+    });
+    return { status: ok ? 200 : 502, body: { success: ok, baseline: students.length, sent: 0 } };
+  }
+
+  const known = new Set(data[LOG_SHEET].map((r) => String(r['수강생번호'] ?? '').trim()));
+  const fresh = students.filter((s) => {
+    const key = studentKey(s);
+    if (known.has(key)) return false;
+    known.add(key);
+    return true;
+  });
+  let sent = 0;
+  let failed = 0;
+  for (const s of fresh.slice(0, MAX_PER_RUN)) {
+    const key = studentKey(s);
+    const name = s['성명'] || s['이름'];
+    // 먼저 기록한 뒤 전송: 기록이 안 되면 5분마다 같은 알림이 반복되므로 보내지 않음
+    if (!(await writeSheet(gasUrl, LOG_SHEET, 'update', logRow(key, name, '홈페이지·시트 신청')))) { failed++; continue; }
+    const ok = await sendTelegram(studentMessage({
+      name,
+      phone: s['전화번호'] || s['휴대폰번호'],
+      course: s['수강과목'],
+      church: s['교회'] || s['교회명'],
+      status: s['상태'] || s['신청상태'],
+      source: '홈페이지 수강신청',
+    }));
+    if (ok) sent++;
+    else {
+      failed++;
+      await writeSheet(gasUrl, LOG_SHEET, 'delete', { '수강생번호': key }); // 다음 확인 때 다시 시도
+    }
+  }
+  return { status: 200, body: { success: failed === 0, sent, failed, waiting: Math.max(0, fresh.length - MAX_PER_RUN) } };
 }
 
 export type ApiContext = { headers?: Record<string, unknown>; gasUrl?: string };
 
 export async function handleApi(route: string, method: string, body: any, ctx: ApiContext = {}): Promise<ApiResult> {
   const b = body && typeof body === 'object' ? body : {};
+  const gasUrl = ctx.gasUrl || process.env.VITE_GAS_URL || DEFAULT_GAS_URL;
 
   switch (route) {
     case 'health':
@@ -168,16 +253,16 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
     case 'notify-student': {
       if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
       if (!String(b.name || '').trim()) return { status: 400, body: { error: 'name required' } };
-      const status = String(b.status || '미등록').trim();
-      const changed = !!b.previousStatus;
-      const title = changed ? '수강생 상태 변경' : status === '미등록' ? '신규 등록 알림 · 미등록' : '신규 등록 알림';
-      const sent = await sendTelegram(
-        `<b>[${title}]</b>\n👤 이름: ${field(b.name)}\n📱 연락처: ${field(b.phone)}\n🎵 수강과목: ${field(b.course)}\n⛪ 소속: ${field(b.church)}\n` +
-        `📌 상태: ${changed ? `${field(b.previousStatus)} → ` : ''}${field(status)}\n📝 경로: ${field(b.source)}` +
-        `\n⏰ 시간: ${nowKst()}`
-      );
+      const sent = await sendTelegram(studentMessage(b));
+      // 자동 확인이 같은 사람을 또 알리지 않도록 기록
+      if (sent && b.id && !b.previousStatus) await writeSheet(gasUrl, LOG_SHEET, 'update', logRow(field(b.id, 40), b.name, 'ERP 등록'));
       return { status: 200, body: { success: true, sent } };
     }
+
+    // 5분마다 자동 확인 (.github/workflows/notify-new-students.yml). 이미 알린 사람은 건너뛰므로 여러 번 불러도 안전
+    case 'notify-new-students':
+      if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
+      return notifyNewStudents(gasUrl);
 
     // 상담(CRM) 신규 등록
     case 'notify-lead': {
@@ -210,7 +295,7 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
           : String(ctx.headers?.['user-agent'] || '').startsWith('vercel-cron/');
         if (!ok) return { status: 401, body: { error: 'Unauthorized' } };
       }
-      const students = await fetchStudents(ctx.gasUrl || process.env.VITE_GAS_URL || DEFAULT_GAS_URL);
+      const students = (await fetchSheets(gasUrl, ['Students']))?.Students;
       if (!students) {
         if (isCron) await sendTelegram(`<b>[미등록 현황]</b>\n⚠️ 구글시트를 읽지 못해 오늘 현황을 만들지 못했습니다.\n⏰ 시간: ${nowKst()}`);
         return { status: 502, body: { success: false, sent: false, error: 'sheet read failed' } };
