@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { Student } from '../types';
 import { sheetService } from '../sheetService';
+import { notifyTelegram } from '../telegramNotify';
 import { MOCK_STUDENTS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
@@ -505,7 +506,24 @@ const Students: React.FC = () => {
         "개인 정보 수집 및 이용 동의": formData.consent ? "동의함" : "미동의"
       };
       
-      await sheetService.sendAction('Students', (isEdit && !isFromForm) ? 'update' : 'add', sheetData);
+      const saved = await sheetService.sendAction('Students', (isEdit && !isFromForm) ? 'update' : 'add', sheetData);
+
+      // 텔레그램 알림: 신규 등록, 그리고 기존 수강생의 상태가 미등록으로/미등록에서 바뀐 경우
+      const isNew = !isEdit || isFromForm;
+      const previousStatus = isNew ? '' : editingStudent!.status;
+      const unregisteredChanged = !isNew && previousStatus !== formData.status &&
+        (previousStatus === '미등록' || formData.status === '미등록');
+      if (saved && (isNew || unregisteredChanged)) {
+        notifyTelegram('notify-student', {
+          name: formData.name,
+          phone: fullPhone,
+          course: formData.course,
+          church: formData.church,
+          status: formData.status,
+          previousStatus: unregisteredChanged ? previousStatus : undefined,
+          source: isFromForm ? '구글 설문지' : 'ERP 수강생 관리'
+        });
+      }
       
       // 실시간 알림 전송 (미등록 상태인 경우에만)
       if ((!isEdit || isFromForm) && formData.status === '미등록') {

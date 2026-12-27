@@ -7,6 +7,7 @@ import jsQR from 'jsqr';
 import { io, Socket } from '../socketClient';
 import { Registration, Student, Payment } from '../types';
 import { sheetService } from '../sheetService';
+import { notifyTelegram } from '../telegramNotify';
 import { MOCK_REGISTRATIONS, MOCK_PAYMENTS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
@@ -901,7 +902,16 @@ const Registrations: React.FC<RegistrationsProps> = ({ user }) => {
       (async () => {
           try {
               if (photoUpdated) await sheetService.sendAction('Students', 'update', { "수강생번호": formData.studentId, "사진": finalPhotoUrl });
-              await sheetService.sendAction('Registrations', isEdit ? 'update' : 'add', sheetData);
+              const saved = await sheetService.sendAction('Registrations', isEdit ? 'update' : 'add', sheetData);
+              if (saved && !isEdit) {
+                  notifyTelegram('notify-registration', {
+                      name: regData.studentName,
+                      course: regData.courseName,
+                      startDate: regData.startDate,
+                      endDate: regData.endDate,
+                      status: regData.status
+                  });
+              }
               
               const studentUpdateData: any = { 
                   "수강생번호": regData.studentId, 

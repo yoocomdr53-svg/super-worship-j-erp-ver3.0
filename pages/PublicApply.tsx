@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { sheetService } from '../sheetService';
+import { notifyTelegram } from '../telegramNotify';
 
 const PublicApply: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -39,15 +40,25 @@ const PublicApply: React.FC = () => {
       "신청번호": "STU-" + Math.floor(10000 + Math.random() * 90000)
     };
 
+    const notice = {
+      name: formData.name,
+      phone: formData.phone,
+      church: formData.school,
+      status: '미등록',
+      source: '온라인 수강신청서'
+    };
+
     try {
       const response = await sheetService.sendAction('Students', 'add', studentData);
       if (!response) {
         throw new Error("Spreadsheet response failed");
       }
+      notifyTelegram('notify-student', notice);
       setSuccess(true);
       setFormData({ name: '', phone: '', email: '', school: '', motivation: '' });
     } catch (error) {
       console.warn("Spreadsheet submission failed. Storig to local backup cache...", error);
+      notifyTelegram('notify-student', { ...notice, notSaved: true });
       try {
         const existing = localStorage.getItem('EDU_PRO_OFFLINE_APPLICATIONS');
         const list = existing ? JSON.parse(existing) : [];

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { 
   ClipboardList, 
@@ -32,6 +32,12 @@ import {
 import { sheetService } from '../sheetService';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ScoreRecord, Assignment, Material, AttendanceRecord, AttendanceStatus, AttendanceType } from '../types';
+import {
+  DEFAULT_SCORE_SETTINGS, Enrollment, ScoreSettings, STATUS_LABEL, computeScores, localDate,
+  parseAssignments, parseAttendance, parseEnrollments, parseManualScores, parseSettings, settingsToRow
+} from '../scoring';
+
+const SCORE_TABLES = ['Special_Attendance', 'Functional_Attendance', 'Assignments', 'Scores', 'Score_Settings'];
 
 interface AdmissionItem {
   id: string;
@@ -67,31 +73,38 @@ const Admissions: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [attendanceModal, setAttendanceModal] = useState<{ isOpen: boolean; student: any; manualScore?: any } | null>(null);
   const [assignmentModal, setAssignmentModal] = useState<{isOpen: boolean, student: any, assignment?: any} | null>(null);
-  const [scoreSettings, setScoreSettings] = useState({
-    attendance: {
-      special: { present: 5, late: 2, absent: 0 },
-      functional: { present: 10, late: 5, absent: 0 }
-    },
-    assignment: {
-      submitted: 20,
-      late: 10,
-      missing: 0
-    }
-  });
+  const [scoreSettings, setScoreSettings] = useState<ScoreSettings>(DEFAULT_SCORE_SETTINGS);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [saveError, setSaveError] = useState('');
+  // 저장이 끝나기 전에 읽어 온 옛 데이터가 화면을 덮어쓰지 않도록 저장 상황을 기록
+  const writes = useRef({ pending: 0, count: 0 });
 
-  useEffect(() => {
-    const savedSettings = localStorage.getItem('scoreSettings');
-    if (savedSettings) {
-      try {
-        setScoreSettings(JSON.parse(savedSettings));
-      } catch (e) {}
+  /** 시트에 저장. 실패하면 화면에 알리고 시트 내용으로 되돌림 */
+  const saveToSheet = async (table: string, action: 'update' | 'delete', data: any): Promise<boolean> => {
+    if (!sheetService.isConnected()) {
+      setSaveError('구글시트에 연결되어 있지 않아 저장되지 않았습니다.');
+      return false;
     }
-  }, []);
+    writes.current.pending++;
+    writes.current.count++;
+    let ok = false;
+    try {
+      ok = await sheetService.sendAction(table, action, data);
+    } finally {
+      writes.current.pending--;
+    }
+    if (ok) setSaveError('');
+    else {
+      setSaveError('구글시트 저장에 실패했습니다. 잠시 후 다시 입력해 주세요.');
+      fetchData(SCORE_TABLES, true);
+    }
+    return ok;
+  };
 
-  const handleSaveSettings = (newSettings: any) => {
+  const handleSaveSettings = (newSettings: ScoreSettings) => {
     setScoreSettings(newSettings);
-    localStorage.setItem('scoreSettings', JSON.stringify(newSettings));
     setShowSettingsModal(false);
+    saveToSheet('Score_Settings', 'update', settingsToRow(newSettings));
   };
 
   const fetchData = async (force: boolean | string[] = false, silent = false) => {
@@ -99,11 +112,14 @@ const Admissions: React.FC = () => {
     const isConnected = sheetService.isConnected();
     
     if (isConnected) {
+      const writesAtStart = writes.current.count;
+      const wasPending = writes.current.pending > 0;
       try {
         const result = await sheetService.fetchMultiple([
           'Registrations', 
           'Admissions', 
-          'Materials'
+          'Materials',
+          ...SCORE_TABLES
         ], force);
 
         if (result) {
@@ -154,6 +170,20 @@ const Admissions: React.FC = () => {
             setAdmissions(mappedAdm);
           }
 
+          // 출석(키패드·QR 기록)·과제·점수 조정·설정 자동 불러오기
+          if (result.Registrations) setEnrollments(parseEnrollments(result.Registrations));
+          if (!wasPending && writes.current.pending === 0 && writes.current.count === writesAtStart) {
+            if (result.Special_Attendance && result.Functional_Attendance) {
+              setAttendanceRecords([
+                ...parseAttendance(result.Special_Attendance, AttendanceType.SPECIAL),
+                ...parseAttendance(result.Functional_Attendance, AttendanceType.FUNCTIONAL)
+              ]);
+            }
+            if (result.Assignments) setAssignments(parseAssignments(result.Assignments));
+            if (result.Scores) setScores(parseManualScores(result.Scores));
+            if (result.Score_Settings) setScoreSettings(parseSettings(result.Score_Settings));
+          }
+
           // 2. Materials
           if (result.Materials) {
             setMaterials(result.Materials.map((m: any) => ({
@@ -178,7 +208,7 @@ const Admissions: React.FC = () => {
     fetchData();
   }, []);
 
-  useAutoRefresh(fetchData, ['Registrations', 'Admissions', 'Materials']);
+  useAutoRefresh(fetchData, ['Registrations', 'Admissions', 'Materials', ...SCORE_TABLES]);
 
   useEffect(() => {
     if (location.state?.studentName) {
@@ -228,87 +258,92 @@ const Admissions: React.FC = () => {
   };
 
   // --- Attendance Logic ---
-  const handleAttendanceChange = async (studentId: string, status: string, type: string, date: string = new Date().toISOString().split('T')[0]) => {
+  const handleAttendanceChange = async (studentId: string, status: AttendanceStatus, type: AttendanceType, date: string) => {
     const student = admissions.find(a => a.studentId === studentId);
-    if (!student) return;
+    if (!student || !date) return;
 
-    const statusStr = status === 'PRESENT' ? '출석' : status === 'LATE' ? '지각' : status === 'ABSENT' ? '결석' : status;
-
+    // 출석관리·키패드와 같은 번호 규칙을 써서 같은 날 기록이 두 줄로 나뉘지 않게 함
+    const isSpecial = type === AttendanceType.SPECIAL;
+    const existing = attendanceRecords.find(r => r.studentId === studentId && r.date === date && r.type === type);
+    const course = existing?.courseName || enrollments.find(e => e.studentId === studentId)?.course || '';
     const record: AttendanceRecord = {
-      id: `ATT-${Date.now()}`,
-      studentId: studentId,
+      ...existing,
+      id: existing?.id || `${studentId}-${isSpecial ? 'S' : 'F'}-${date.replace(/-/g, '').slice(2)}`,
+      studentId,
       studentName: student.studentName,
-      date: date,
-      status: status as AttendanceStatus,
-      type: type as AttendanceType,
-      reason: ''
+      date,
+      status,
+      type,
+      courseName: course
     };
+    setAttendanceRecords(prev => [...prev.filter(r => !(r.studentId === studentId && r.date === date && r.type === type)), record]);
 
-    setAttendanceRecords(prev => {
-      const existingIndex = prev.findIndex(r => r.studentId === studentId && r.date === date && r.type === type);
-      if (existingIndex >= 0) {
-        const newRecords = [...prev];
-        newRecords[existingIndex] = record;
-        return newRecords;
-      }
-      return [...prev, record];
-    });
+    const row: any = {
+      'ID': record.id,
+      '날짜': date,
+      '수강생번호': studentId,
+      '성명': student.studentName,
+      '구분': isSpecial ? '스패셜' : '기능',
+      '상태': STATUS_LABEL[status]
+    };
+    if (!isSpecial) row['수강과목'] = course;
+    await saveToSheet(isSpecial ? 'Special_Attendance' : 'Functional_Attendance', 'update', row);
   };
 
   // --- Assignment Logic ---
-  const handleAssignmentUpdate = async (assignment: Partial<Assignment>) => {
-    setAssignments(prev => {
-      if (assignment.id) {
-        return prev.map(a => a.id === assignment.id ? { ...a, ...assignment } : a);
-      } else {
-        return [...prev, { ...assignment, id: `ASG-${Date.now()}` } as Assignment];
-      }
+  const handleAssignmentUpdate = async (data: Partial<Assignment>) => {
+    const previous = data.id ? assignments.find(a => a.id === data.id) : undefined;
+    const assignment = { ...previous, ...data, id: data.id || `ASG-${Date.now()}` } as Assignment;
+    setAssignments(prev => previous ? prev.map(a => a.id === assignment.id ? assignment : a) : [...prev, assignment]);
+
+    await saveToSheet('Assignments', 'update', {
+      '과제ID': assignment.id,
+      '수강생번호': assignment.studentId,
+      '성명': assignment.studentName,
+      '과제명': assignment.title,
+      '상태': assignment.status,
+      '점수': Number(assignment.score) || 0,
+      '파일링크': assignment.fileUrl || '',
+      '제출일시': assignment.submittedAt || ''
     });
   };
 
-  // --- Score Logic ---
-  const calculateGrade = (score: number) => {
-    if (score >= 90) return 'A';
-    if (score >= 80) return 'B';
-    if (score >= 70) return 'C';
-    if (score >= 60) return 'D';
-    return 'F';
+  const handleAssignmentDelete = async (assignment: Assignment) => {
+    setAssignments(prev => prev.filter(a => a.id !== assignment.id));
+    await saveToSheet('Assignments', 'delete', { '과제ID': assignment.id });
   };
 
+  // --- Score Logic ---
+  // 선생님이 직접 더하거나 뺀 점수만 저장. 자동 계산 점수와 따로 보관되어 덮어써지지 않음
   const handleScoreUpdate = async (studentId: string, data: Partial<ScoreRecord>) => {
     const student = admissions.find(a => a.studentId === studentId);
     if (!student) return;
+    const existing = scores.find(s => s.studentId === studentId);
+    const record: ScoreRecord = {
+      id: studentId,
+      studentId,
+      attendanceScore: 0,
+      assignmentScore: 0,
+      specialScore: 0,
+      totalScore: 0,
+      grade: '',
+      ...existing,
+      ...data,
+      studentName: student.studentName,
+      updatedAt: new Date().toISOString()
+    };
+    if (!existing && !record.attendanceScore && !record.assignmentScore && !record.specialScore) return;
+    if (existing && existing.attendanceScore === record.attendanceScore &&
+        existing.assignmentScore === record.assignmentScore && existing.specialScore === record.specialScore) return;
+    setScores(prev => [...prev.filter(s => s.studentId !== studentId), record]);
 
-    setScores(prev => {
-      const existingIndex = prev.findIndex(s => s.studentId === studentId);
-      const existing = existingIndex >= 0 ? prev[existingIndex] : {
-        id: `SCR-${Date.now()}`,
-        studentId,
-        studentName: student.studentName,
-        attendanceScore: 0,
-        assignmentScore: 0,
-        specialScore: 0,
-        totalScore: 0,
-        grade: 'F',
-        updatedAt: new Date().toISOString()
-      };
-
-      const updated = { ...existing, ...data };
-      const total = (updated.attendanceScore * 0.3) + (updated.assignmentScore * 0.7) + updated.specialScore;
-      
-      const newRecord = {
-        ...updated,
-        totalScore: Math.min(100, total),
-        grade: calculateGrade(total),
-        updatedAt: new Date().toISOString()
-      };
-
-      if (existingIndex >= 0) {
-        const newScores = [...prev];
-        newScores[existingIndex] = newRecord;
-        return newScores;
-      }
-      return [...prev, newRecord];
+    await saveToSheet('Scores', 'update', {
+      '수강생번호': studentId,
+      '성명': student.studentName,
+      '출석조정점수': record.attendanceScore,
+      '과제조정점수': record.assignmentScore,
+      '가산점조정점수': record.specialScore,
+      '수정일시': record.updatedAt
     });
   };
 
@@ -346,98 +381,24 @@ const Admissions: React.FC = () => {
       });
     } else if (activeTab === 'attendance') {
       filename = "출석_가산점_데이터.csv";
-      csvContent += "수강생명,ID,스페셜출석점수,기능출석점수,총출석점수\n";
-      filteredAdmissions.forEach(student => {
-        const studentRecords = attendanceRecords.filter(r => r.studentId === student.studentId);
-        const manualScore = scores.find(s => s.studentId === student.studentId) || { attendanceScore: 0, specialScore: 0 };
-        let autoSpecialScore = 0;
-        let autoFunctionalScore = 0;
-        studentRecords.forEach(record => {
-          if (record.type === AttendanceType.SPECIAL) {
-            if (record.status === AttendanceStatus.PRESENT) autoSpecialScore += scoreSettings.attendance.special.present;
-            else if (record.status === AttendanceStatus.LATE) autoSpecialScore += scoreSettings.attendance.special.late;
-            else if (record.status === AttendanceStatus.ABSENT) autoSpecialScore += scoreSettings.attendance.special.absent;
-          } else {
-            if (record.status === AttendanceStatus.PRESENT) autoFunctionalScore += scoreSettings.attendance.functional.present;
-            else if (record.status === AttendanceStatus.LATE) autoFunctionalScore += scoreSettings.attendance.functional.late;
-            else if (record.status === AttendanceStatus.ABSENT) autoFunctionalScore += scoreSettings.attendance.functional.absent;
-          }
-        });
-        const finalSpecialScore = autoSpecialScore + (manualScore.specialScore || 0);
-        const finalFunctionalScore = autoFunctionalScore + (manualScore.attendanceScore || 0);
-        csvContent += `${student.studentName},${student.studentId},${finalSpecialScore},${finalFunctionalScore},${finalSpecialScore + finalFunctionalScore}\n`;
+      csvContent += "수강생명,ID,출석,지각,결석,출석점수,가산점\n";
+      scoreStudents.forEach(student => {
+        const r = results.get(student.studentId)!;
+        csvContent += `${student.studentName},${student.studentId},${r.counts.present},${r.counts.late},${r.counts.absent},${r.attendance},${r.bonus}\n`;
       });
     } else if (activeTab === 'assignments') {
       filename = "과제_관리_데이터.csv";
-      csvContent += "수강생명,ID,누적과제점수\n";
-      filteredAdmissions.forEach(student => {
-        const studentAssignments = assignments.filter(a => a.studentId === student.studentId);
-        let cumulativeScore = 0;
-        studentAssignments.forEach(assignment => {
-          cumulativeScore += Number(assignment.score || 0);
-        });
-        csvContent += `${student.studentName},${student.studentId},${cumulativeScore}\n`;
+      csvContent += "수강생명,ID,과제수,과제점수\n";
+      scoreStudents.forEach(student => {
+        const r = results.get(student.studentId)!;
+        csvContent += `${student.studentName},${student.studentId},${r.counts.assignments},${r.assignment}\n`;
       });
     } else if (activeTab === 'scores') {
       filename = "성적_관리_데이터.csv";
-      csvContent += "순위,수강생명,ID,기능출석누적,과제누적,스페셜출석누적,총점,등급\n";
-      
-      const calculateGrade = (score: number) => {
-        if (score >= 90) return 'A';
-        if (score >= 80) return 'B';
-        if (score >= 70) return 'C';
-        if (score >= 60) return 'D';
-        return 'F';
-      };
-
-      const studentScoresList = filteredAdmissions.map(student => {
-        let autoAttendanceScore = 0;
-        let autoSpecialScore = 0;
-        let autoAssignmentScore = 0;
-
-        const studentRecords = attendanceRecords.filter(r => r.studentId === student.studentId);
-        studentRecords.forEach(record => {
-          if (record.type === AttendanceType.SPECIAL) {
-            if (record.status === AttendanceStatus.PRESENT) autoSpecialScore += scoreSettings.attendance.special.present;
-            else if (record.status === AttendanceStatus.LATE) autoSpecialScore += scoreSettings.attendance.special.late;
-            else if (record.status === AttendanceStatus.ABSENT) autoSpecialScore += scoreSettings.attendance.special.absent;
-          } else {
-            if (record.status === AttendanceStatus.PRESENT) autoAttendanceScore += scoreSettings.attendance.functional.present;
-            else if (record.status === AttendanceStatus.LATE) autoAttendanceScore += scoreSettings.attendance.functional.late;
-            else if (record.status === AttendanceStatus.ABSENT) autoAttendanceScore += scoreSettings.attendance.functional.absent;
-          }
-        });
-
-        const studentAssignments = assignments.filter(a => a.studentId === student.studentId);
-        studentAssignments.forEach(assignment => {
-          autoAssignmentScore += Number(assignment.score || 0);
-        });
-
-        const manualScore = scores.find(s => s.studentId === student.studentId) || {
-          attendanceScore: 0,
-          assignmentScore: 0,
-          specialScore: 0
-        };
-
-        const finalAttendanceScore = autoAttendanceScore + (manualScore.attendanceScore || 0);
-        const finalAssignmentScore = autoAssignmentScore + (manualScore.assignmentScore || 0);
-        const finalSpecialScore = autoSpecialScore + (manualScore.specialScore || 0);
-        const totalScore = finalAttendanceScore + finalSpecialScore + finalAssignmentScore;
-
-        return { ...student, finalAttendanceScore, finalAssignmentScore, finalSpecialScore, totalScore };
-      });
-
-      const sortedStudents = [...studentScoresList].sort((a, b) => b.totalScore - a.totalScore);
-      let currentRank = 1;
-      let previousScore = -1;
-
-      sortedStudents.forEach((student, index) => {
-        if (student.totalScore !== previousScore) {
-          currentRank = index + 1;
-          previousScore = student.totalScore;
-        }
-        const grade = calculateGrade(student.totalScore);
-        csvContent += `${currentRank},${student.studentName},${student.studentId},${student.finalAttendanceScore},${student.finalAssignmentScore},${student.finalSpecialScore},${student.totalScore},${grade}\n`;
+      csvContent += "순위,수강생명,ID,출석점수,과제점수,가산점,총점,등급\n";
+      rankStudents(scoreStudents, results).forEach(({ student, rank }) => {
+        const r = results.get(student.studentId)!;
+        csvContent += `${rank},${student.studentName},${student.studentId},${r.attendance},${r.assignment},${r.bonus},${r.total},${r.grade}\n`;
       });
     } else if (activeTab === 'materials') {
       filename = "교재_비품_데이터.csv";
@@ -462,6 +423,13 @@ const Admissions: React.FC = () => {
   };
 
   const filteredAdmissions = admissions.filter(a => (a.studentName || '').includes(searchTerm));
+
+  // 점수는 수강생 단위: 여러 강좌에 등록한 사람도 한 번만 표시
+  const scoreStudents = filteredAdmissions.filter((a, i, list) => list.findIndex(b => b.studentId === a.studentId) === i);
+  const results = useMemo(
+    () => computeScores([...new Set(admissions.map(a => a.studentId))], { records: attendanceRecords, assignments, manual: scores, enrollments, settings: scoreSettings }),
+    [admissions, attendanceRecords, assignments, scores, enrollments, scoreSettings]
+  );
 
   const tabs = [
     { id: 'onboarding', label: '입학 온보딩', icon: ClipboardList },
@@ -533,6 +501,12 @@ const Admissions: React.FC = () => {
         </div>
       </div>
 
+      {saveError && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 text-sm font-bold">
+          <AlertCircle size={18} className="shrink-0" /> {saveError}
+        </div>
+      )}
+
       {/* Tabs Navigation */}
       <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto no-scrollbar">
         {tabs.map(tab => {
@@ -575,19 +549,20 @@ const Admissions: React.FC = () => {
           )}
           {activeTab === 'attendance' && (
             <AttendanceView 
-              students={filteredAdmissions}
+              students={scoreStudents}
+              results={results}
               records={attendanceRecords}
               scores={scores}
               scoreSettings={scoreSettings}
               processingId={processingId}
               viewMode={viewMode}
-              onUpdate={handleAttendanceChange}
               onOpenModal={(student: any, manualScore: any) => setAttendanceModal({ isOpen: true, student, manualScore })}
             />
           )}
           {activeTab === 'assignments' && (
             <AssignmentsView 
-              students={filteredAdmissions}
+              students={scoreStudents}
+              results={results}
               assignments={assignments}
               scoreSettings={scoreSettings}
               processingId={processingId}
@@ -598,10 +573,9 @@ const Admissions: React.FC = () => {
           )}
           {activeTab === 'scores' && (
             <ScoresView 
-              students={filteredAdmissions}
+              students={scoreStudents}
+              results={results}
               scores={scores}
-              attendanceRecords={attendanceRecords}
-              assignments={assignments}
               scoreSettings={scoreSettings}
               processingId={processingId}
               viewMode={viewMode}
@@ -632,9 +606,7 @@ const Admissions: React.FC = () => {
           onClose={() => setAttendanceModal(null)}
           student={attendanceModal.student}
           manualScore={attendanceModal.manualScore}
-          onSaveRecord={(studentId: string, status: string, type: string, date: string) => {
-            handleAttendanceChange(studentId, status, type);
-          }}
+          onSaveRecord={handleAttendanceChange}
           onSaveScore={(studentId: string, updates: any) => {
             handleScoreUpdate(studentId, updates);
           }}
@@ -647,8 +619,9 @@ const Admissions: React.FC = () => {
           onClose={() => setAssignmentModal(null)}
           student={assignmentModal.student}
           assignment={assignmentModal.assignment}
-          defaultScore={scoreSettings.assignment.submitted}
+          scoreRule={scoreSettings.assignment}
           onSave={handleAssignmentUpdate}
+          onDelete={handleAssignmentDelete}
         />
       )}
     </div>
@@ -774,45 +747,33 @@ const OnboardingView = ({ admissions, viewMode, processingId, onToggle, onSave }
   );
 };
 
-const AttendanceView = ({ students, records, scores, scoreSettings, processingId, onUpdate, onOpenModal, viewMode }: any) => {
-  const today = new Date().toISOString().split('T')[0];
+const NO_MANUAL = { attendanceScore: 0, assignmentScore: 0, specialScore: 0 };
+
+const rankStudents = (students: any[], results: Map<string, any>) => {
+  const sorted = [...students].sort((a, b) => results.get(b.studentId).total - results.get(a.studentId).total);
+  let rank = 1;
+  return sorted.map((student, i) => {
+    if (i > 0 && results.get(student.studentId).total !== results.get(sorted[i - 1].studentId).total) rank = i + 1;
+    return { student, rank };
+  });
+};
+
+const AttendanceView = ({ students, results, records, scores, scoreSettings, processingId, onOpenModal, viewMode }: any) => {
+  const today = localDate();
+  const todayStatus = (studentId: string, type: AttendanceType) => {
+    const r = records.find((x: any) => x.studentId === studentId && x.type === type && x.date === today);
+    return r ? STATUS_LABEL[r.status as AttendanceStatus] : '-';
+  };
+  if (students.length === 0) return <EmptyState />;
 
   if (viewMode === 'grid') {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {students.map((student: any) => {
-          const studentRecords = records.filter((r: any) => r.studentId === student.studentId);
-          const manualScore = scores.find((s: any) => s.studentId === student.studentId) || { attendanceScore: 0, specialScore: 0 };
-          
-          let autoSpecialScore = 0;
-          let autoFunctionalScore = 0;
-          let todaySpecialStatus = '-';
-          let todayFunctionalStatus = '-';
-
-          const todaySpecial = studentRecords.find((r: any) => r.type === AttendanceType.SPECIAL && r.date === today);
-          if (todaySpecial) {
-            todaySpecialStatus = todaySpecial.status === AttendanceStatus.PRESENT ? '출석' : todaySpecial.status === AttendanceStatus.LATE ? '지각' : '결석';
-          }
-
-          const todayFunctional = studentRecords.find((r: any) => r.type === AttendanceType.FUNCTIONAL && r.date === today);
-          if (todayFunctional) {
-            todayFunctionalStatus = todayFunctional.status === AttendanceStatus.PRESENT ? '출석' : todayFunctional.status === AttendanceStatus.LATE ? '지각' : '결석';
-          }
-
-          studentRecords.forEach((record: any) => {
-            if (record.type === AttendanceType.SPECIAL) {
-              if (record.status === AttendanceStatus.PRESENT) autoSpecialScore += scoreSettings.attendance.special.present;
-              else if (record.status === AttendanceStatus.LATE) autoSpecialScore += scoreSettings.attendance.special.late;
-              else if (record.status === AttendanceStatus.ABSENT) autoSpecialScore += scoreSettings.attendance.special.absent;
-            } else {
-              if (record.status === AttendanceStatus.PRESENT) autoFunctionalScore += scoreSettings.attendance.functional.present;
-              else if (record.status === AttendanceStatus.LATE) autoFunctionalScore += scoreSettings.attendance.functional.late;
-              else if (record.status === AttendanceStatus.ABSENT) autoFunctionalScore += scoreSettings.attendance.functional.absent;
-            }
-          });
-
-          const finalSpecialScore = autoSpecialScore + (manualScore.specialScore || 0);
-          const finalFunctionalScore = autoFunctionalScore + (manualScore.attendanceScore || 0);
+          const manualScore = scores.find((s: any) => s.studentId === student.studentId) || NO_MANUAL;
+          const result = results.get(student.studentId);
+          const todaySpecialStatus = todayStatus(student.studentId, AttendanceType.SPECIAL);
+          const todayFunctionalStatus = todayStatus(student.studentId, AttendanceType.FUNCTIONAL);
           const isProcessing = processingId === `ATT-${student.studentId}`;
 
           return (
@@ -861,19 +822,19 @@ const AttendanceView = ({ students, records, scores, scoreSettings, processingId
                 </div>
 
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                  <p className="text-[9px] font-bold text-slate-400 uppercase mb-3">누적 합계</p>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase mb-3">자동 집계</p>
                   <div className="flex flex-col gap-2 text-[11px]">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-500">스페셜 점수</span>
-                      <span className="font-mono font-bold text-indigo-600">{finalSpecialScore} pts</span>
+                      <span className="font-bold text-slate-500">가산점</span>
+                      <span className="font-mono font-bold text-indigo-600">{result.bonus} / {scoreSettings.weights.bonusMax}점</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-500">기능 점수</span>
-                      <span className="font-mono font-bold text-emerald-600">{finalFunctionalScore} pts</span>
+                      <span className="font-bold text-slate-500">출석 점수</span>
+                      <span className="font-mono font-bold text-emerald-600">{result.attendance} / {scoreSettings.weights.attendance}점</span>
                     </div>
                     <div className="border-t border-slate-200 mt-1 pt-2 flex items-center justify-between">
-                      <span className="font-black text-slate-700">총 누적</span>
-                      <span className="font-black text-slate-800 text-sm">{finalSpecialScore + finalFunctionalScore} pts</span>
+                      <span className="font-black text-slate-700">기능 출석 기록</span>
+                      <span className="font-bold text-slate-700">출석 {result.counts.present} · 지각 {result.counts.late} · 결석 {result.counts.absent}</span>
                     </div>
                   </div>
                 </div>
@@ -894,46 +855,16 @@ const AttendanceView = ({ students, records, scores, scoreSettings, processingId
               <th className="px-8 py-5">수강생</th>
               <th className="px-6 py-5 text-center">스페셜 출석 (오늘)</th>
               <th className="px-6 py-5 text-center">기능 출석 (오늘)</th>
-              <th className="px-8 py-5 text-center">누적 합계</th>
+              <th className="px-8 py-5 text-center">자동 집계</th>
               <th className="px-8 py-5 text-center">관리</th>
             </tr>
           </thead>
         <tbody className="divide-y divide-slate-50">
           {students.map((student: any) => {
-            const studentRecords = records.filter((r: any) => r.studentId === student.studentId);
-            const manualScore = scores.find((s: any) => s.studentId === student.studentId) || { attendanceScore: 0, specialScore: 0 };
-            
-            // Calculate scores
-            let autoSpecialScore = 0;
-            let autoFunctionalScore = 0;
-
-            let todaySpecialStatus = '-';
-            let todayFunctionalStatus = '-';
-
-            const todaySpecial = studentRecords.find((r: any) => r.type === AttendanceType.SPECIAL && r.date === today);
-            if (todaySpecial) {
-              todaySpecialStatus = todaySpecial.status === AttendanceStatus.PRESENT ? '출석' : todaySpecial.status === AttendanceStatus.LATE ? '지각' : '결석';
-            }
-
-            const todayFunctional = studentRecords.find((r: any) => r.type === AttendanceType.FUNCTIONAL && r.date === today);
-            if (todayFunctional) {
-              todayFunctionalStatus = todayFunctional.status === AttendanceStatus.PRESENT ? '출석' : todayFunctional.status === AttendanceStatus.LATE ? '지각' : '결석';
-            }
-
-            studentRecords.forEach((record: any) => {
-              if (record.type === AttendanceType.SPECIAL) {
-                if (record.status === AttendanceStatus.PRESENT) autoSpecialScore += scoreSettings.attendance.special.present;
-                else if (record.status === AttendanceStatus.LATE) autoSpecialScore += scoreSettings.attendance.special.late;
-                else if (record.status === AttendanceStatus.ABSENT) autoSpecialScore += scoreSettings.attendance.special.absent;
-              } else {
-                if (record.status === AttendanceStatus.PRESENT) autoFunctionalScore += scoreSettings.attendance.functional.present;
-                else if (record.status === AttendanceStatus.LATE) autoFunctionalScore += scoreSettings.attendance.functional.late;
-                else if (record.status === AttendanceStatus.ABSENT) autoFunctionalScore += scoreSettings.attendance.functional.absent;
-              }
-            });
-
-            const finalSpecialScore = autoSpecialScore + (manualScore.specialScore || 0);
-            const finalFunctionalScore = autoFunctionalScore + (manualScore.attendanceScore || 0);
+            const manualScore = scores.find((s: any) => s.studentId === student.studentId) || NO_MANUAL;
+            const result = results.get(student.studentId);
+            const todaySpecialStatus = todayStatus(student.studentId, AttendanceType.SPECIAL);
+            const todayFunctionalStatus = todayStatus(student.studentId, AttendanceType.FUNCTIONAL);
 
             const isProcessing = processingId === `ATT-${student.studentId}`;
 
@@ -971,15 +902,15 @@ const AttendanceView = ({ students, records, scores, scoreSettings, processingId
                 <td className="px-8 py-5">
                   <div className="flex flex-col gap-1.5 text-[11px]">
                     <div className="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-lg">
-                      <span className="font-bold text-slate-500">스페셜 점수</span>
-                      <span className="font-mono font-bold text-indigo-600">{finalSpecialScore} pts</span>
+                      <span className="font-bold text-slate-500">가산점</span>
+                      <span className="font-mono font-bold text-indigo-600">{result.bonus} / {scoreSettings.weights.bonusMax}점</span>
                     </div>
                     <div className="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-lg">
-                      <span className="font-bold text-slate-500">기능 점수</span>
-                      <span className="font-mono font-bold text-emerald-600">{finalFunctionalScore} pts</span>
+                      <span className="font-bold text-slate-500">출석 점수</span>
+                      <span className="font-mono font-bold text-emerald-600">{result.attendance} / {scoreSettings.weights.attendance}점</span>
                     </div>
                     <div className="text-right font-black text-slate-700 mt-1 text-xs">
-                      총 누적: {finalSpecialScore + finalFunctionalScore} pts
+                      출석 {result.counts.present} · 지각 {result.counts.late} · 결석 {result.counts.absent}
                     </div>
                   </div>
                 </td>
@@ -1002,18 +933,14 @@ const AttendanceView = ({ students, records, scores, scoreSettings, processingId
   );
 };
 
-const AssignmentsView = ({ students, assignments, scoreSettings, processingId, onUpdate, onOpenModal, viewMode }: any) => {
+const AssignmentsView = ({ students, results, assignments, scoreSettings, processingId, onUpdate, onOpenModal, viewMode }: any) => {
+  if (students.length === 0) return <EmptyState />;
   if (viewMode === 'grid') {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {students.map((student: any) => {
           const studentAssignments = assignments.filter((a: any) => a.studentId === student.studentId);
-          const latestAssignment = studentAssignments[studentAssignments.length - 1];
-          
-          let cumulativeScore = 0;
-          studentAssignments.forEach((assignment: any) => {
-            cumulativeScore += Number(assignment.score || 0);
-          });
+          const result = results.get(student.studentId);
 
           const isProcessing = processingId === `ASS-${student.studentId}`;
 
@@ -1030,7 +957,7 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
                   </div>
                 </div>
                 <button 
-                  onClick={() => onOpenModal(student, latestAssignment)}
+                  onClick={() => onOpenModal(student, null)}
                   disabled={isProcessing}
                   className="p-2 bg-slate-50 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
                 >
@@ -1040,32 +967,31 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
 
               <div className="space-y-4">
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                  <p className="text-[9px] font-bold text-slate-400 uppercase mb-3">최근 과제</p>
-                  {latestAssignment ? (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-700 text-sm truncate max-w-[150px]">{latestAssignment.title}</span>
-                        <span className={`text-[10px] font-black px-2 py-1 rounded-md ${
-                          latestAssignment.status === '제출완료' ? 'bg-emerald-100 text-emerald-700' :
-                          latestAssignment.status === '지각제출' ? 'bg-amber-100 text-amber-700' :
-                          'bg-rose-100 text-rose-700'
-                        }`}>
-                          {latestAssignment.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between mt-2">
-                        <span className="text-xs text-slate-500">점수</span>
-                        <span className="font-mono font-bold text-blue-600">{latestAssignment.score || 0} pts</span>
-                      </div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase mb-3">과제 목록 (누르면 수정)</p>
+                  {studentAssignments.length > 0 ? (
+                    <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+                      {[...studentAssignments].reverse().map((a: any) => (
+                        <button key={a.id} onClick={() => onOpenModal(student, a)} className="w-full flex items-center gap-2 p-2 rounded-lg text-left hover:bg-white transition-colors">
+                          <span className="flex-1 min-w-0 font-bold text-slate-700 text-sm truncate">{a.title}</span>
+                          <span className={`shrink-0 text-[10px] font-black px-2 py-1 rounded-md ${
+                            a.status === '제출완료' ? 'bg-emerald-100 text-emerald-700' :
+                            a.status === '지각제출' ? 'bg-amber-100 text-amber-700' :
+                            'bg-rose-100 text-rose-700'
+                          }`}>
+                            {a.status}
+                          </span>
+                          <span className="shrink-0 font-mono font-bold text-blue-600 text-xs">{a.score || 0}/{scoreSettings.assignment.submitted}</span>
+                        </button>
+                      ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-slate-400 text-center py-2">제출된 과제가 없습니다</p>
+                    <p className="text-sm text-slate-400 text-center py-2">등록된 과제가 없습니다</p>
                   )}
                 </div>
 
                 <div className="bg-blue-50 p-4 rounded-2xl border border-blue-100 flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider">누적 합계</span>
-                  <span className="text-xl font-black text-blue-600">{cumulativeScore} pts</span>
+                  <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider">과제 점수</span>
+                  <span className="text-xl font-black text-blue-600">{result.assignment} / {scoreSettings.weights.assignment}점</span>
                 </div>
               </div>
             </div>
@@ -1085,7 +1011,7 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
               <th className="px-8 py-5">수강생</th>
               <th className="px-6 py-5">최근 과제</th>
               <th className="px-6 py-5 text-center">과제제출</th>
-              <th className="px-6 py-5 text-center">누적 합계</th>
+              <th className="px-6 py-5 text-center">과제 점수</th>
               <th className="px-8 py-5 text-center">관리</th>
             </tr>
           </thead>
@@ -1096,12 +1022,8 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
               const isSubmitted = lastAsg?.status === '제출완료';
               const isProcessing = processingId === `ASG-${student.studentId}`;
               
-              // Calculate cumulative score
-              let cumulativeScore = 0;
-              studentAssignments.forEach((asg: any) => {
-                cumulativeScore += Number(asg.score || 0);
-              });
-              
+              const result = results.get(student.studentId);
+
               return (
                 <tr key={student.studentId} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-8 py-5">
@@ -1111,12 +1033,16 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
                       </div>
                       <div>
                         <p className="font-bold text-slate-800">{student.studentName}</p>
-                        <p className="text-[10px] text-slate-400">Assignments: {studentAssignments.length}</p>
+                        <p className="text-[10px] text-slate-400">과제 {studentAssignments.length}개</p>
                       </div>
                     </div>
                   </td>
                   <td className="px-6 py-5">
-                    <p className="text-sm font-medium text-slate-600">{lastAsg?.title || '기본 과제'}</p>
+                    {lastAsg ? (
+                      <button onClick={() => onOpenModal(student, lastAsg)} className="text-sm font-medium text-slate-600 hover:text-blue-600 hover:underline text-left">{lastAsg.title}</button>
+                    ) : (
+                      <p className="text-sm text-slate-400">등록된 과제가 없습니다</p>
+                    )}
                     {lastAsg?.fileUrl && (
                       <a href={lastAsg.fileUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 hover:underline flex items-center gap-1 mt-1">
                         <ExternalLink size={10} /> View File
@@ -1127,7 +1053,7 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
                     <button 
                       onClick={() => {
                         const newStatus = isSubmitted ? '미제출' : '제출완료';
-                        const newScore = isSubmitted ? 0 : (scoreSettings?.assignment?.submitted || 20);
+                        const newScore = isSubmitted ? scoreSettings.assignment.missing : scoreSettings.assignment.submitted;
                         onUpdate({
                           id: lastAsg?.id,
                           studentId: student.studentId,
@@ -1138,7 +1064,7 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
                           submittedAt: new Date().toISOString()
                         });
                       }}
-                      disabled={isProcessing}
+                      disabled={isProcessing || !lastAsg}
                       className={`p-2 rounded-lg transition-all ${isSubmitted ? 'text-blue-600' : 'text-slate-200'}`}
                     >
                       {isProcessing ? <Loader2 size={24} className="animate-spin" /> : <CheckCircle size={24} />}
@@ -1146,13 +1072,13 @@ const AssignmentsView = ({ students, assignments, scoreSettings, processingId, o
                   </td>
                   <td className="px-6 py-5 text-center">
                     <div className="flex flex-col items-center gap-1">
-                      <span className="font-mono font-bold text-blue-600">{cumulativeScore} <span className="text-[10px] text-slate-400 font-sans">pts</span></span>
-                      <span className="text-[10px] text-slate-400">최근: {lastAsg?.score || 0} pts</span>
+                      <span className="font-mono font-bold text-blue-600">{result.assignment} <span className="text-[10px] text-slate-400 font-sans">/ {scoreSettings.weights.assignment}점</span></span>
+                      <span className="text-[10px] text-slate-400">최근 과제: {lastAsg?.score || 0}/{scoreSettings.assignment.submitted}</span>
                     </div>
                   </td>
                   <td className="px-8 py-5 text-center">
                     <button 
-                      onClick={() => onOpenModal(student, lastAsg)}
+                      onClick={() => onOpenModal(student, null)}
                       className="p-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-blue-600 hover:text-white transition-all"
                     >
                       <Plus size={18} />
@@ -1193,6 +1119,7 @@ const ScoreInput = ({ value, onChange, colorClass, label }: { value: number, onC
       {label && <span className="text-[10px] font-bold opacity-60">{label}</span>}
       <input
         type="number"
+        step="0.5"
         className={`w-14 px-1.5 py-1 text-xs font-bold text-center border rounded-lg focus:outline-none focus:ring-2 transition-all ${colorClass}`}
         value={localValue}
         onChange={(e) => setLocalValue(Number(e.target.value))}
@@ -1203,86 +1130,21 @@ const ScoreInput = ({ value, onChange, colorClass, label }: { value: number, onC
   );
 };
 
-const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSettings, processingId, onUpdate, viewMode }: any) => {
-  const calculateGrade = (score: number) => {
-    if (score >= 90) return 'A';
-    if (score >= 80) return 'B';
-    if (score >= 70) return 'C';
-    if (score >= 60) return 'D';
-    return 'F';
-  };
-
-  // Calculate all student scores first to determine rankings
-  const studentScoresList = students.map((student: any) => {
-    let autoAttendanceScore = 0;
-    let autoSpecialScore = 0;
-    let autoAssignmentScore = 0;
-
-    const studentRecords = attendanceRecords.filter((r: any) => r.studentId === student.studentId);
-    studentRecords.forEach((record: any) => {
-      if (record.type === 'SPECIAL') {
-        if (record.status === 'PRESENT') autoSpecialScore += scoreSettings.attendance.special.present;
-        else if (record.status === 'LATE') autoSpecialScore += scoreSettings.attendance.special.late;
-        else if (record.status === 'ABSENT') autoSpecialScore += scoreSettings.attendance.special.absent;
-      } else {
-        if (record.status === 'PRESENT') autoAttendanceScore += scoreSettings.attendance.functional.present;
-        else if (record.status === 'LATE') autoAttendanceScore += scoreSettings.attendance.functional.late;
-        else if (record.status === 'ABSENT') autoAttendanceScore += scoreSettings.attendance.functional.absent;
-      }
-    });
-
-    const studentAssignments = assignments.filter((a: any) => a.studentId === student.studentId);
-    studentAssignments.forEach((assignment: any) => {
-      autoAssignmentScore += Number(assignment.score || 0);
-    });
-
-    const manualScore = scores.find((s: any) => s.studentId === student.studentId) || {
-      attendanceScore: 0,
-      assignmentScore: 0,
-      specialScore: 0
-    };
-
-    const finalAttendanceScore = autoAttendanceScore + (manualScore.attendanceScore || 0);
-    const finalAssignmentScore = autoAssignmentScore + (manualScore.assignmentScore || 0);
-    const finalSpecialScore = autoSpecialScore + (manualScore.specialScore || 0);
-
-    // Total score is sum of functional attendance, special attendance, and assignments
-    const totalScore = finalAttendanceScore + finalSpecialScore + finalAssignmentScore;
-
-    return {
-      ...student,
-      finalAttendanceScore,
-      finalAssignmentScore,
-      finalSpecialScore,
-      totalScore,
-      manualScore,
-      autoAttendanceScore,
-      autoAssignmentScore,
-      autoSpecialScore
-    };
-  });
-
-  // Sort by total score descending to assign ranks
-  const sortedStudents = [...studentScoresList].sort((a, b) => b.totalScore - a.totalScore);
-  
-  // Assign ranks (handling ties)
-  let currentRank = 1;
-  let previousScore = -1;
-  let studentsAtCurrentRank = 0;
-
-  const rankedStudents = sortedStudents.map((student, index) => {
-    if (student.totalScore !== previousScore) {
-      currentRank = index + 1;
-      previousScore = student.totalScore;
-    }
-    return { ...student, rank: currentRank };
-  });
+const ScoresView = ({ students, results, scores, scoreSettings, processingId, onUpdate, viewMode }: any) => {
+  const { weights } = scoreSettings;
+  const rankedStudents = rankStudents(students, results).map(({ student, rank }) => ({
+    ...student,
+    rank,
+    result: results.get(student.studentId),
+    manualScore: scores.find((s: any) => s.studentId === student.studentId) || NO_MANUAL
+  }));
+  if (students.length === 0) return <EmptyState />;
 
   if (viewMode === 'grid') {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {rankedStudents.map((student: any) => {
-          const grade = calculateGrade(student.totalScore);
+            const grade = student.result.grade;
           const isProcessing = processingId === `SCR-${student.studentId}`;
 
           return (
@@ -1299,23 +1161,23 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
                   </div>
                   <div>
                     <h3 className="font-bold text-lg text-slate-800">{student.studentName}</h3>
-                    <p className="text-[10px] font-mono font-bold text-slate-400">GRADE: {grade}</p>
+                    <p className="text-[10px] font-mono font-bold text-slate-400">등급: {grade}</p>
                   </div>
                 </div>
                 <div className="text-center">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total</p>
-                  <p className="text-3xl font-black text-blue-600 leading-none">{student.totalScore}</p>
+                  <p className="text-3xl font-black text-blue-600 leading-none">{student.result.total}</p>
                 </div>
               </div>
 
               <div className="space-y-3 relative z-10">
                 <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-100 flex items-center justify-between">
                   <div>
-                    <p className="text-[9px] font-bold text-emerald-500 uppercase">기능 출석 누적</p>
-                    <p className="font-black text-emerald-700">{student.finalAttendanceScore} pts</p>
+                    <p className="text-[9px] font-bold text-emerald-500 uppercase">출석</p>
+                    <p className="font-black text-emerald-700">{student.result.attendance} / {weights.attendance}점</p>
                   </div>
                   <ScoreInput 
-                    label="수동 가산점"
+                    label="직접 조정"
                     value={student.manualScore.attendanceScore || 0} 
                     onChange={(val) => onUpdate(student.studentId, { attendanceScore: val })} 
                     colorClass="bg-white border-emerald-200 text-emerald-700 focus:ring-emerald-400" 
@@ -1324,11 +1186,11 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
 
                 <div className="bg-blue-50 p-4 rounded-2xl border border-blue-100 flex items-center justify-between">
                   <div>
-                    <p className="text-[9px] font-bold text-blue-500 uppercase">과제 누적</p>
-                    <p className="font-black text-blue-700">{student.finalAssignmentScore} pts</p>
+                    <p className="text-[9px] font-bold text-blue-500 uppercase">과제</p>
+                    <p className="font-black text-blue-700">{student.result.assignment} / {weights.assignment}점</p>
                   </div>
                   <ScoreInput 
-                    label="수동 가산점"
+                    label="직접 조정"
                     value={student.manualScore.assignmentScore || 0} 
                     onChange={(val) => onUpdate(student.studentId, { assignmentScore: val })} 
                     colorClass="bg-white border-blue-200 text-blue-700 focus:ring-blue-400" 
@@ -1337,11 +1199,11 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
 
                 <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100 flex items-center justify-between">
                   <div>
-                    <p className="text-[9px] font-bold text-indigo-400 uppercase">스페셜 출석 누적</p>
-                    <p className="font-black text-indigo-700">{student.finalSpecialScore} pts</p>
+                    <p className="text-[9px] font-bold text-indigo-400 uppercase">가산점</p>
+                    <p className="font-black text-indigo-700">{student.result.bonus} / {weights.bonusMax}점</p>
                   </div>
                   <ScoreInput 
-                    label="수동 가산점"
+                    label="직접 조정"
                     value={student.manualScore.specialScore || 0} 
                     onChange={(val) => onUpdate(student.studentId, { specialScore: val })} 
                     colorClass="bg-white border-indigo-200 text-indigo-700 focus:ring-indigo-400" 
@@ -1363,16 +1225,16 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
             <tr className="bg-slate-50/50 text-slate-400 text-[11px] font-black uppercase tracking-widest border-b border-slate-100">
               <th className="px-6 py-5 text-center">순위</th>
               <th className="px-6 py-5">수강생</th>
-              <th className="px-6 py-5 text-center">기능 출석 누적</th>
-              <th className="px-6 py-5 text-center">과제 누적</th>
-              <th className="px-6 py-5 text-center">스페셜 출석 누적</th>
+              <th className="px-6 py-5 text-center">출석</th>
+              <th className="px-6 py-5 text-center">과제</th>
+              <th className="px-6 py-5 text-center">가산점</th>
               <th className="px-6 py-5 text-center">총점</th>
               <th className="px-6 py-5 text-center">등급</th>
             </tr>
           </thead>
         <tbody className="divide-y divide-slate-50">
           {rankedStudents.map((student: any) => {
-            const grade = calculateGrade(student.totalScore);
+            const grade = student.result.grade;
             const isProcessing = processingId === `SCR-${student.studentId}`;
 
             return (
@@ -1395,9 +1257,9 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
                 </td>
                 <td className="px-6 py-5 text-center">
                   <div className="flex flex-col items-center gap-1.5">
-                    <span className="font-mono font-bold text-emerald-600">{student.finalAttendanceScore} <span className="text-[10px] text-emerald-400 font-sans">pts</span></span>
+                    <span className="font-mono font-bold text-emerald-600">{student.result.attendance} <span className="text-[10px] text-emerald-400 font-sans">/ {weights.attendance}점</span></span>
                     <ScoreInput 
-                      label="수동"
+                      label="조정"
                       value={student.manualScore.attendanceScore || 0} 
                       onChange={(val) => onUpdate(student.studentId, { attendanceScore: val })} 
                       colorClass="bg-slate-50 border-slate-200 text-slate-700 focus:ring-emerald-400 focus:bg-white" 
@@ -1406,9 +1268,9 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
                 </td>
                 <td className="px-6 py-5 text-center">
                   <div className="flex flex-col items-center gap-1.5">
-                    <span className="font-mono font-bold text-blue-600">{student.finalAssignmentScore} <span className="text-[10px] text-blue-400 font-sans">pts</span></span>
+                    <span className="font-mono font-bold text-blue-600">{student.result.assignment} <span className="text-[10px] text-blue-400 font-sans">/ {weights.assignment}점</span></span>
                     <ScoreInput 
-                      label="수동"
+                      label="조정"
                       value={student.manualScore.assignmentScore || 0} 
                       onChange={(val) => onUpdate(student.studentId, { assignmentScore: val })} 
                       colorClass="bg-slate-50 border-slate-200 text-slate-700 focus:ring-blue-400 focus:bg-white" 
@@ -1417,9 +1279,9 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
                 </td>
                 <td className="px-6 py-5 text-center">
                   <div className="flex flex-col items-center gap-1.5">
-                    <span className="font-mono font-bold text-indigo-600">{student.finalSpecialScore} <span className="text-[10px] text-indigo-400 font-sans">pts</span></span>
+                    <span className="font-mono font-bold text-indigo-600">{student.result.bonus} <span className="text-[10px] text-indigo-400 font-sans">/ {weights.bonusMax}점</span></span>
                     <ScoreInput 
-                      label="수동"
+                      label="조정"
                       value={student.manualScore.specialScore || 0} 
                       onChange={(val) => onUpdate(student.studentId, { specialScore: val })} 
                       colorClass="bg-slate-50 border-slate-200 text-slate-700 focus:ring-indigo-400 focus:bg-white" 
@@ -1427,7 +1289,7 @@ const ScoresView = ({ students, scores, attendanceRecords, assignments, scoreSet
                   </div>
                 </td>
                 <td className="px-6 py-5 text-center">
-                  <span className="text-lg font-black text-blue-600">{student.totalScore}</span>
+                  <span className="text-lg font-black text-blue-600">{student.result.total}</span>
                 </td>
                 <td className="px-6 py-5 text-center">
                   <span className="font-black text-slate-800">{grade}</span>
@@ -1498,20 +1360,23 @@ const EmptyState = () => (
 );
 
 const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
-  const [localSettings, setLocalSettings] = useState(settings);
+  const [localSettings, setLocalSettings] = useState<ScoreSettings>(settings);
 
   useEffect(() => {
-    setLocalSettings(settings);
-  }, [settings]);
+    if (isOpen) setLocalSettings(structuredClone(settings));
+  }, [isOpen]);
 
   if (!isOpen) return null;
+  const weightSum = localSettings.weights.attendance + localSettings.weights.assignment;
+  const invalid = weightSum !== 100 ? `출석과 과제 배점의 합이 100이어야 합니다. (지금 ${weightSum})`
+    : localSettings.attendance.functional.present <= 0 || localSettings.assignment.submitted <= 0 ? '출석과 제출완료 점수는 0보다 커야 합니다.' : '';
 
   const handleChange = (category: string, subcategory: string | null, field: string, value: string) => {
     const numValue = Number(value);
     if (isNaN(numValue)) return;
 
     setLocalSettings((prev: any) => {
-      const next = { ...prev };
+      const next = structuredClone(prev);
       if (subcategory) {
         next[category][subcategory][field] = numValue;
       } else {
@@ -1535,6 +1400,24 @@ const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
         </div>
         
         <div className="p-6 space-y-6 max-h-[60vh] overflow-y-auto">
+          {/* 배점 */}
+          <div>
+            <h3 className="font-bold text-slate-700 mb-1 flex items-center gap-2">
+              <Trophy size={18} className="text-amber-500" />
+              100점 만점 배점
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">출석률과 과제 점수 비율에 이 배점을 곱해 총점을 냅니다.</p>
+            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 grid grid-cols-3 gap-4">
+              {([['attendance', '출석'], ['assignment', '과제'], ['bonusMax', '가산점 최대']] as const).map(([key, label]) => (
+                <div key={key}>
+                  <label className="text-[10px] text-slate-400 font-bold block mb-1">{label}</label>
+                  <input type="number" min={0} value={localSettings.weights[key]} onChange={(e) => handleChange('weights', null, key, e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                </div>
+              ))}
+            </div>
+            {invalid && <p className="text-xs font-bold text-rose-600 mt-2">{invalid}</p>}
+          </div>
+
           {/* Attendance Settings */}
           <div>
             <h3 className="font-bold text-slate-700 mb-4 flex items-center gap-2">
@@ -1547,15 +1430,15 @@ const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
                 <div className="grid grid-cols-3 gap-4">
                   <div>
                     <label className="text-[10px] text-slate-400 font-bold block mb-1">출석</label>
-                    <input type="number" value={localSettings.attendance.special.present} onChange={(e) => handleChange('attendance', 'special', 'present', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                    <input type="number" step="0.5" value={localSettings.attendance.special.present} onChange={(e) => handleChange('attendance', 'special', 'present', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
                   <div>
                     <label className="text-[10px] text-slate-400 font-bold block mb-1">지각</label>
-                    <input type="number" value={localSettings.attendance.special.late} onChange={(e) => handleChange('attendance', 'special', 'late', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                    <input type="number" step="0.5" value={localSettings.attendance.special.late} onChange={(e) => handleChange('attendance', 'special', 'late', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
                   <div>
                     <label className="text-[10px] text-slate-400 font-bold block mb-1">결석</label>
-                    <input type="number" value={localSettings.attendance.special.absent} onChange={(e) => handleChange('attendance', 'special', 'absent', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                    <input type="number" step="0.5" value={localSettings.attendance.special.absent} onChange={(e) => handleChange('attendance', 'special', 'absent', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
                 </div>
               </div>
@@ -1565,15 +1448,15 @@ const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
                 <div className="grid grid-cols-3 gap-4">
                   <div>
                     <label className="text-[10px] text-slate-400 font-bold block mb-1">출석</label>
-                    <input type="number" value={localSettings.attendance.functional.present} onChange={(e) => handleChange('attendance', 'functional', 'present', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                    <input type="number" step="0.5" value={localSettings.attendance.functional.present} onChange={(e) => handleChange('attendance', 'functional', 'present', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
                   <div>
                     <label className="text-[10px] text-slate-400 font-bold block mb-1">지각</label>
-                    <input type="number" value={localSettings.attendance.functional.late} onChange={(e) => handleChange('attendance', 'functional', 'late', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                    <input type="number" step="0.5" value={localSettings.attendance.functional.late} onChange={(e) => handleChange('attendance', 'functional', 'late', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
                   <div>
                     <label className="text-[10px] text-slate-400 font-bold block mb-1">결석</label>
-                    <input type="number" value={localSettings.attendance.functional.absent} onChange={(e) => handleChange('attendance', 'functional', 'absent', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                    <input type="number" step="0.5" value={localSettings.attendance.functional.absent} onChange={(e) => handleChange('attendance', 'functional', 'absent', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
                 </div>
               </div>
@@ -1590,15 +1473,15 @@ const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
               <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className="text-[10px] text-slate-400 font-bold block mb-1">제출완료</label>
-                  <input type="number" value={localSettings.assignment.submitted} onChange={(e) => handleChange('assignment', null, 'submitted', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input type="number" step="0.5" value={localSettings.assignment.submitted} onChange={(e) => handleChange('assignment', null, 'submitted', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="text-[10px] text-slate-400 font-bold block mb-1">지각제출</label>
-                  <input type="number" value={localSettings.assignment.late} onChange={(e) => handleChange('assignment', null, 'late', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input type="number" step="0.5" value={localSettings.assignment.late} onChange={(e) => handleChange('assignment', null, 'late', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="text-[10px] text-slate-400 font-bold block mb-1">미제출</label>
-                  <input type="number" value={localSettings.assignment.missing} onChange={(e) => handleChange('assignment', null, 'missing', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                  <input type="number" step="0.5" value={localSettings.assignment.missing} onChange={(e) => handleChange('assignment', null, 'missing', e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
               </div>
             </div>
@@ -1609,7 +1492,7 @@ const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
           <button onClick={onClose} className="flex-1 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-colors">
             취소
           </button>
-          <button onClick={() => onSave(localSettings)} className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all">
+          <button onClick={() => onSave(localSettings)} disabled={!!invalid} className="disabled:opacity-50 flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all">
             저장
           </button>
         </div>
@@ -1619,9 +1502,9 @@ const ScoreSettingsModal = ({ isOpen, onClose, settings, onSave }: any) => {
 };
 
 const AttendanceEditModal = ({ isOpen, onClose, student, manualScore, onSaveRecord, onSaveScore }: any) => {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [type, setType] = useState('FUNCTIONAL');
-  const [status, setStatus] = useState('PRESENT');
+  const [date, setDate] = useState(localDate());
+  const [type, setType] = useState<AttendanceType>(AttendanceType.FUNCTIONAL);
+  const [status, setStatus] = useState<AttendanceStatus>(AttendanceStatus.PRESENT);
   const [isAddingRecord, setIsAddingRecord] = useState(false);
 
   const [funcScore, setFuncScore] = useState(manualScore?.attendanceScore || 0);
@@ -1661,7 +1544,7 @@ const AttendanceEditModal = ({ isOpen, onClose, student, manualScore, onSaveReco
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={isAddingRecord} onChange={(e) => setIsAddingRecord(e.target.checked)} className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500" />
-                <span className="font-bold text-slate-700 text-sm">출석 기록 추가하기</span>
+                <span className="font-bold text-slate-700 text-sm">출석 기록 추가·수정하기</span>
               </label>
             </div>
             
@@ -1673,17 +1556,18 @@ const AttendanceEditModal = ({ isOpen, onClose, student, manualScore, onSaveReco
                 </div>
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 block mb-1">출석 구분</label>
-                  <select value={type} onChange={(e) => setType(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="FUNCTIONAL">기능 출석</option>
-                    <option value="SPECIAL">스페셜 출석</option>
+                  <select value={type} onChange={(e) => setType(e.target.value as AttendanceType)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value={AttendanceType.FUNCTIONAL}>기능 출석</option>
+                    <option value={AttendanceType.SPECIAL}>스페셜 출석</option>
                   </select>
                 </div>
                 <div className="col-span-2">
                   <label className="text-[10px] font-bold text-slate-500 block mb-1">상태</label>
-                  <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="PRESENT">출석</option>
-                    <option value="LATE">지각</option>
-                    <option value="ABSENT">결석</option>
+                  <select value={status} onChange={(e) => setStatus(e.target.value as AttendanceStatus)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value={AttendanceStatus.PRESENT}>출석</option>
+                    <option value={AttendanceStatus.LATE}>지각</option>
+                    <option value={AttendanceStatus.ABSENT}>결석</option>
+                    <option value={AttendanceStatus.EXCUSED}>공결 (계산 제외)</option>
                   </select>
                 </div>
               </div>
@@ -1692,15 +1576,15 @@ const AttendanceEditModal = ({ isOpen, onClose, student, manualScore, onSaveReco
 
           {/* Manual Score Adjustment */}
           <div className="space-y-4 bg-white border border-slate-200 p-4 rounded-2xl">
-            <h3 className="font-bold text-slate-700 text-sm border-b border-slate-100 pb-2">수동 점수 조정 (추가 점수)</h3>
+            <h3 className="font-bold text-slate-700 text-sm border-b border-slate-100 pb-2">점수 직접 조정 (자동 점수에 더하기)</h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">기능 출석 추가 점수</label>
-                <input type="number" value={funcScore} onChange={(e) => setFuncScore(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                <label className="text-[10px] font-bold text-slate-500 block mb-1">출석 점수 조정</label>
+                <input type="number" step="0.5" value={funcScore} onChange={(e) => setFuncScore(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">스페셜 출석 추가 점수</label>
-                <input type="number" value={specScore} onChange={(e) => setSpecScore(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
+                <label className="text-[10px] font-bold text-slate-500 block mb-1">가산점 조정</label>
+                <input type="number" step="0.5" value={specScore} onChange={(e) => setSpecScore(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
             </div>
           </div>
@@ -1723,20 +1607,21 @@ const AttendanceEditModal = ({ isOpen, onClose, student, manualScore, onSaveReco
   );
 };
 
-const AssignmentEditModal = ({ isOpen, onClose, student, assignment, onSave, defaultScore }: any) => {
+const AssignmentEditModal = ({ isOpen, onClose, student, assignment, onSave, onDelete, scoreRule }: any) => {
+  const scoreFor = (st: string) => st === '제출완료' ? scoreRule.submitted : st === '지각제출' ? scoreRule.late : scoreRule.missing;
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState('제출완료');
-  const [score, setScore] = useState(defaultScore);
+  const [score, setScore] = useState(scoreRule.submitted);
   const [fileUrl, setFileUrl] = useState('');
 
   useEffect(() => {
     if (isOpen) {
       setTitle(assignment?.title || '');
       setStatus(assignment?.status || '제출완료');
-      setScore(assignment?.score || defaultScore);
+      setScore(assignment?.score ?? scoreRule.submitted);
       setFileUrl(assignment?.fileUrl || '');
     }
-  }, [isOpen, assignment, defaultScore]);
+  }, [isOpen, assignment]);
 
   if (!isOpen || !student) return null;
 
@@ -1766,14 +1651,14 @@ const AssignmentEditModal = ({ isOpen, onClose, student, assignment, onSave, def
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-slate-500 block mb-2">상태</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none">
+              <select value={status} onChange={(e) => { setStatus(e.target.value); setScore(scoreFor(e.target.value)); }} className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none">
                 <option value="제출완료">제출완료</option>
                 <option value="지각제출">지각제출</option>
                 <option value="미제출">미제출</option>
               </select>
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-500 block mb-2">점수</label>
+              <label className="text-xs font-bold text-slate-500 block mb-2">점수 (만점 {scoreRule.submitted})</label>
               <input type="number" value={score} onChange={(e) => setScore(Number(e.target.value))} className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" />
             </div>
           </div>
@@ -1783,6 +1668,13 @@ const AssignmentEditModal = ({ isOpen, onClose, student, assignment, onSave, def
           </div>
         </div>
         <div className="p-6 border-t border-slate-100 bg-slate-50 flex gap-3">
+          {assignment && (
+            <button onClick={() => {
+              if (!window.confirm(`'${assignment.title}' 과제를 삭제할까요?`)) return;
+              onDelete(assignment);
+              onClose();
+            }} className="px-4 py-3 bg-white border border-rose-200 text-rose-600 rounded-xl font-bold hover:bg-rose-50 transition-colors">삭제</button>
+          )}
           <button onClick={onClose} className="flex-1 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-colors">취소</button>
           <button onClick={() => {
             if (!title) return alert('과제명을 입력해주세요.');

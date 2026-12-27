@@ -7,6 +7,12 @@
   "rewrites": [
     { "source": "/((?!api/|assets/|sw\\.js|manifest\\.json|icon\\.png).*)", "destination": "/index.html" }
   ],
+  "crons": [
+    { "path": "/api/notify-unregistered", "schedule": "0 0 * * *" }
+  ],
+  "functions": {
+    "api/notify-unregistered.ts": { "maxDuration": 60 }
+  },
   "headers": [
     {
       "source": "/sw.js",

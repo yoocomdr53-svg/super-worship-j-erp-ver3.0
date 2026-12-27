@@ -4,6 +4,7 @@ import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
+import { handleApi } from "./api/_lib/core.js";
 
 // Persistent state for GAS URL
 const CONFIG_PATH = path.join(process.cwd(), "gas_config.json");
@@ -403,6 +404,18 @@ async function startServer() {
     sendTelegramMessage(message);
     res.json({ success: true });
   });
+
+  // 신규등록·미등록 텔레그램 알림 (Vercel 과 같은 공용 로직 사용)
+  for (const route of ["notify-student", "notify-lead", "notify-registration", "notify-unregistered"]) {
+    app.all(`/api/${route}`, express.json(), async (req, res) => {
+      // 아래 30초 폴링이 같은 사람을 한 번 더 알리지 않도록 표시
+      const key = `${String(req.body?.name || "").trim()}-${String(req.body?.phone || "").trim()}`;
+      if (route === "notify-student") knownStudentKeys.add(key);
+      if (route === "notify-lead") knownLeadKeys.add(key);
+      const out = await handleApi(route, req.method, req.body, { headers: req.headers, gasUrl: activeGasUrl });
+      res.status(out.status).json(out.body);
+    });
+  }
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

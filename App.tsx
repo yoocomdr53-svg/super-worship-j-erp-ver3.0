@@ -61,6 +61,7 @@ import MobileBottomNav from './components/MobileBottomNav';
 import { InstallPWA } from './components/InstallPWA';
 import InAppBrowserOverlay from './components/InAppBrowserOverlay';
 import { sheetService } from './sheetService';
+import { reportOnLogin, scheduleFirstReport } from './unregisteredReport';
 import { User, MenuPermission } from './types'; 
 import { MENU_ITEMS } from './constants';
 
@@ -385,6 +386,13 @@ const App: React.FC = () => {
     initApp();
   }, []);
 
+  // 미등록 현황 텔레그램 자동 전송: 처음 한 번은 5분 뒤 (이후에는 handleLogin 에서 로그인할 때마다)
+  const isLoggedIn = !!user;
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    return scheduleFirstReport();
+  }, [isLoggedIn]);
+
   // [New] Inactivity Check Logic
   useEffect(() => {
     if (!user) return; // Only run if logged in
@@ -455,6 +463,7 @@ const App: React.FC = () => {
     localStorage.setItem('EDUPRO_USER', JSON.stringify(userInfo));
     setUser(userInfo);
     setLogoutReason(''); // Clear reason on login
+    reportOnLogin();
     lastActivityRef.current = Date.now(); // Reset timer on login
     fetchPermissions();
     

@@ -44,7 +44,83 @@ async function sendTelegram(message: string): Promise<boolean> {
   }
 }
 
-export async function handleApi(route: string, method: string, body: any): Promise<ApiResult> {
+/** 알림에 넣을 값 정리: 너무 긴 글은 자르고, 비어 있으면 '-' */
+const field = (value: unknown, max = 100): string => {
+  const text = String(value ?? '').trim();
+  if (!text) return '-';
+  return escapeHtml(text.length > max ? `${text.slice(0, max)}…` : text);
+};
+
+/** 시트 날짜(문자열 또는 ISO 시각)를 한국 날짜 YYYY-MM-DD 로 변환 */
+export const toKstDate = (value: unknown): string => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (!raw.includes('T')) {
+    const m = raw.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  }
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+const MAX_LIST = 40;
+
+/** 수강생 시트 → 미등록 현황 메시지. 기준은 대시보드와 같음(미등록·미납), 상태가 빈 칸이면 미등록으로 봄 */
+export function buildUnregisteredReport(students: any[], now = new Date()): { count: number; message: string } {
+  const today = toKstDate(now.toISOString());
+  const list = students
+    .filter((s) => String(s['성명'] || s['이름'] || s.name || '').trim())
+    .filter((s) => ['미등록', '미납', ''].includes(String(s['상태'] || s['신청상태'] || s.status || '').trim()))
+    .map((s) => {
+      const date = toKstDate(s['등록일'] || s['신청일'] || s.joinDate);
+      const days = date ? Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / 86400000)) : null;
+      return {
+        name: String(s['성명'] || s['이름'] || s.name).trim(),
+        course: String(s['수강과목'] || s.course || '').trim() || '과목 미지정',
+        date,
+        days,
+      };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const byCourse = new Map<string, number>();
+  list.forEach((s) => byCourse.set(s.course, (byCourse.get(s.course) || 0) + 1));
+  const courses = [...byCourse.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const fresh = list.filter((s) => s.days !== null && s.days <= 1).length;
+
+  const lines = list.slice(0, MAX_LIST).map((s) => {
+    const when = s.days === null ? '신청일 없음' : s.days === 0 ? '오늘' : `${s.days}일째`;
+    return `${s.days !== null && s.days <= 1 ? '🆕' : '•'} ${field(s.name, 20)} (${field(s.course, 20)}) - ${when}`;
+  });
+  if (list.length > MAX_LIST) lines.push(`… 외 ${list.length - MAX_LIST}명`);
+
+  const message = list.length === 0
+    ? `<b>[미등록 현황]</b>\n현재 미등록 수강생이 없습니다.\n⏰ 기준: ${nowKst()}`
+    : `<b>[미등록 현황]</b>\n👥 미등록: 총 ${list.length}명 (어제·오늘 신청 ${fresh}명)\n\n` +
+      `<b>과목별</b>\n${courses.map(([n, c]) => `• ${field(n, 20)}: ${c}명`).join('\n')}\n\n` +
+      `<b>명단 (최근 신청순)</b>\n${lines.join('\n')}\n\n⏰ 기준: ${nowKst()}`;
+  return { count: list.length, message };
+}
+
+async function fetchStudents(gasUrl: string): Promise<any[] | null> {
+  try {
+    const sep = gasUrl.includes('?') ? '&' : '?';
+    const res = await fetch(`${gasUrl}${sep}sheets=Students&cache_bust=${Date.now()}`, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(45000),
+    });
+    const data: any = await res.json();
+    return Array.isArray(data?.Students) ? data.Students : null;
+  } catch (e) {
+    console.error('[Unregistered] sheet read failed', e);
+    return null;
+  }
+}
+
+export type ApiContext = { headers?: Record<string, unknown>; gasUrl?: string };
+
+export async function handleApi(route: string, method: string, body: any, ctx: ApiContext = {}): Promise<ApiResult> {
   const b = body && typeof body === 'object' ? body : {};
 
   switch (route) {
@@ -88,6 +164,65 @@ export async function handleApi(route: string, method: string, body: any): Promi
       return { status: 200, body: { success: true } };
     }
 
+    // 신규 수강생 등록 / 수강신청서 접수 / 미등록 상태 변경
+    case 'notify-student': {
+      if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
+      if (!String(b.name || '').trim()) return { status: 400, body: { error: 'name required' } };
+      const status = String(b.status || '미등록').trim();
+      const changed = !!b.previousStatus;
+      const title = changed ? '수강생 상태 변경' : status === '미등록' ? '신규 등록 알림 · 미등록' : '신규 등록 알림';
+      const sent = await sendTelegram(
+        `<b>[${title}]</b>\n👤 이름: ${field(b.name)}\n📱 연락처: ${field(b.phone)}\n🎵 수강과목: ${field(b.course)}\n⛪ 소속: ${field(b.church)}\n` +
+        `📌 상태: ${changed ? `${field(b.previousStatus)} → ` : ''}${field(status)}\n📝 경로: ${field(b.source)}` +
+        (b.notSaved ? '\n⚠️ 구글시트 저장에 실패했습니다. 위 연락처로 확인 후 직접 등록해 주세요.' : '') +
+        `\n⏰ 시간: ${nowKst()}`
+      );
+      return { status: 200, body: { success: true, sent } };
+    }
+
+    // 상담(CRM) 신규 등록
+    case 'notify-lead': {
+      if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
+      if (!String(b.name || '').trim()) return { status: 400, body: { error: 'name required' } };
+      const sent = await sendTelegram(
+        `<b>[신규 상담 등록 알림]</b>\n👤 이름: ${field(b.name)}\n📱 연락처: ${field(b.phone)}\n📝 유입경로: ${field(b.source)}\n📌 상태: ${field(b.status)}\n⏰ 시간: ${nowKst()}`
+      );
+      return { status: 200, body: { success: true, sent } };
+    }
+
+    // 수강 등록(등록관리) 완료
+    case 'notify-registration': {
+      if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
+      if (!String(b.name || '').trim()) return { status: 400, body: { error: 'name required' } };
+      const sent = await sendTelegram(
+        `<b>[수강 등록 알림]</b>\n👤 이름: ${field(b.name)}\n🎵 수강강좌: ${field(b.course)}\n📅 기간: ${field(b.startDate)} ~ ${field(b.endDate)}\n📌 상태: ${field(b.status)}\n⏰ 시간: ${nowKst()}`
+      );
+      return { status: 200, body: { success: true, sent } };
+    }
+
+    // 미등록 현황: GET = Vercel 예약 실행(매일 아침 9시대), POST = ERP 화면의 자동 전송(처음 5분 뒤, 이후 로그인할 때마다)
+    case 'notify-unregistered': {
+      const isCron = method === 'GET';
+      if (!isCron && method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
+      if (isCron) {
+        const secret = process.env.CRON_SECRET;
+        const ok = secret
+          ? ctx.headers?.['authorization'] === `Bearer ${secret}`
+          : String(ctx.headers?.['user-agent'] || '').startsWith('vercel-cron/');
+        if (!ok) return { status: 401, body: { error: 'Unauthorized' } };
+      }
+      const students = await fetchStudents(ctx.gasUrl || process.env.VITE_GAS_URL || DEFAULT_GAS_URL);
+      if (!students) {
+        if (isCron) await sendTelegram(`<b>[미등록 현황]</b>\n⚠️ 구글시트를 읽지 못해 오늘 현황을 만들지 못했습니다.\n⏰ 시간: ${nowKst()}`);
+        return { status: 502, body: { success: false, sent: false, error: 'sheet read failed' } };
+      }
+      const { count, message } = buildUnregisteredReport(students);
+      // 미등록이 없는 날은 자동 알림을 보내지 않음
+      if (isCron && count === 0) return { status: 200, body: { success: true, sent: false, count } };
+      const sent = await sendTelegram(message);
+      return { status: 200, body: { success: true, sent, count } };
+    }
+
     default:
       return { status: 404, body: { error: 'Not found' } };
   }
@@ -99,6 +234,6 @@ export const vercelHandler = (route: string) => async (req: any, res: any) => {
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
-  const out = await handleApi(route, req.method || 'GET', body);
+  const out = await handleApi(route, req.method || 'GET', body, { headers: req.headers });
   res.status(out.status).json(out.body);
 };

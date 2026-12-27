@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Lead, LeadStatus } from '../types';
 import { sheetService } from '../sheetService';
+import { notifyTelegram } from '../telegramNotify';
 import { MOCK_LEADS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
@@ -147,6 +148,16 @@ const Leads: React.FC = () => {
         if (success) {
           setUploadProgress(100);
           
+          // 텔레그램 알림 (신규 등록인 경우에만)
+          if (!isEdit) {
+            notifyTelegram('notify-lead', {
+              name: formData.name,
+              phone: formData.phone,
+              source: formData.source,
+              status: formData.status
+            });
+          }
+
           // 실시간 알림 전송 (신규 등록인 경우에만)
           if (!isEdit && formData.status === '신규') {
             const socket = io();
