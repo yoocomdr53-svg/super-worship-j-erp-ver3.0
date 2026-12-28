@@ -5,6 +5,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import { handleApi } from "./api/_lib/core.js";
+import { callSheet } from "./api/_lib/secure.js";
 
 // Persistent state for GAS URL
 const CONFIG_PATH = path.join(process.cwd(), "gas_config.json");
@@ -34,88 +35,11 @@ const cleanUrlString = (url: string | null): string => {
 };
 
 async function fetchMultiple(tableNames: string[]): Promise<Record<string, any[]> | null> {
-  const rawUrl = activeGasUrl || process.env.VITE_GAS_URL || DEFAULT_WEBAPP_URL;
-  const url = cleanUrlString(rawUrl);
-  if (!url) return null;
-
   try {
-    const separator = url.includes('?') ? '&' : '?';
-    const cacheKey = tableNames.sort().join(',');
-    const targetUrl = `${url}${separator}sheets=${encodeURIComponent(cacheKey)}&cache_bust=${Date.now()}`;
-    
-    const response = await fetch(targetUrl, { method: 'GET', redirect: 'follow' });
-    if (response.ok) {
-      const data = await response.json();
-      // If simple script detected (it returns status/success, but none of the actual sheets we want)
-      if (data && data.status && !data.Students && !data.Registrations && !data.User_Master && !data.Leads && !data.Notices) {
-        console.log("[Server Poller] Simple GAS script detected. Falling back to individual POST action: 'read'...");
-        const result: Record<string, any[]> = {};
-        await Promise.all(tableNames.map(async (table) => {
-          try {
-            const postRes = await fetch(url, {
-              method: 'POST',
-              redirect: 'follow',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify({
-                action: 'read',
-                sheetName: table
-              })
-            });
-            if (postRes.ok) {
-              const json = await postRes.json();
-              if (json && (json.success === true || json.result === 'success') && Array.isArray(json.data)) {
-                result[table] = json.data;
-              } else {
-                result[table] = [];
-              }
-            } else {
-              result[table] = [];
-            }
-          } catch (err) {
-            console.error(`[Server Poller] Failed to POST read table ${table}:`, err);
-            result[table] = [];
-          }
-        }));
-        return result;
-      }
-      return data;
-    }
-    throw new Error(`GET response status: ${response.status}`);
+    const data = await callSheet(cleanUrlString(DEFAULT_WEBAPP_URL), { sheets: [...tableNames].sort() });
+    return data && data.result !== 'error' && data.status !== 'error' ? data : null;
   } catch (e) {
-    console.warn("[Server Poller] GET fetch failed/not supported. Retrying with individual POST read action fallback...", e);
-    try {
-      const result: Record<string, any[]> = {};
-      await Promise.all(tableNames.map(async (table) => {
-        try {
-          const postRes = await fetch(url, {
-            method: 'POST',
-            redirect: 'follow',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: 'read',
-              sheetName: table
-            })
-          });
-          if (postRes.ok) {
-            const json = await postRes.json();
-            if (json && (json.success === true || json.result === 'success') && Array.isArray(json.data)) {
-              result[table] = json.data;
-            } else {
-              result[table] = [];
-            }
-          } else {
-            result[table] = [];
-          }
-        } catch (err) {
-          result[table] = [];
-        }
-      }));
-      if (Object.keys(result).length > 0) {
-        return result;
-      }
-    } catch (fallbackErr) {
-      console.error("[Server Poller] Fallback POST read completely failed:", fallbackErr);
-    }
+    console.warn("[Server Poller] sheet read failed", (e as Error).name);
     return null;
   }
 }
@@ -352,62 +276,9 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
-  app.get("/api/get-gas-url", (req, res) => {
-    res.json({ url: activeGasUrl || process.env.VITE_GAS_URL || "https://script.google.com/macros/s/AKfycbym7e2ne4n1cBLlf5kM4SozWqa689pU1Vq6eQBfcGQV_xkwhlpQE4v_kfOFHjdF-pWm/exec" });
-  });
-
-  app.post("/api/set-gas-url", express.json(), (req, res) => {
-    const { url } = req.body;
-    if (url && url.startsWith("http")) {
-      activeGasUrl = url;
-      try {
-        fs.writeFileSync(CONFIG_PATH, JSON.stringify({ url: activeGasUrl }), "utf8");
-        console.log("[Server] Saved GAS URL persistently:", activeGasUrl);
-      } catch (e) {
-        console.error("[Server] Failed to write Config path", e);
-      }
-      res.json({ success: true, url: activeGasUrl });
-    } else {
-      res.status(400).json({ error: "Invalid URL" });
-    }
-  });
-
-  app.post("/api/notify-login", express.json(), (req, res) => {
-    const { name, department, role } = req.body;
-    const escName = escapeHtml(name);
-    const escDept = escapeHtml(department);
-    const escRole = escapeHtml(role);
-    const message = `<b>[사용자 로그인 알림]</b>\n👤 이름: ${escName}\n🏢 부서: ${escDept}\n🔒 권한: ${escRole}\n⏰ 시간: ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`;
-    sendTelegramMessage(message);
-    res.json({ success: true });
-  });
-
-  app.post("/api/notify-signup", express.json(), (req, res) => {
-    const { name, id, department, phone } = req.body;
-    const escName = escapeHtml(name);
-    const escId = escapeHtml(id);
-    const escDept = escapeHtml(department);
-    const escPhone = escapeHtml(phone || '-');
-    const message = `<b>[신규 회원가입 승인요청]</b>\n👤 이름: ${escName}\n🆔 아이디: ${escId}\n🏢 부서: ${escDept}\n📱 휴대폰: ${escPhone}\n⏰ 시간: ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`;
-    sendTelegramMessage(message);
-    res.json({ success: true });
-  });
-
-  app.post("/api/notify-logout", express.json(), (req, res) => {
-    const { name, department, role, reason } = req.body;
-    const escName = escapeHtml(name);
-    const escDept = escapeHtml(department);
-    const escRole = escapeHtml(role);
-    const escReason = reason ? escapeHtml(reason) : '';
-    const reasonText = escReason ? `\n❓ 사유: ${escReason}` : '';
-    const message = `<b>[사용자 로그아웃 알림]</b>\n👤 이름: ${escName}\n🏢 부서: ${escDept}\n🔒 권한: ${escRole}${reasonText}\n⏰ 시간: ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`;
-    sendTelegramMessage(message);
-    res.json({ success: true });
-  });
-
   // 신규등록·미등록 텔레그램 알림 (Vercel 과 같은 공용 로직 사용)
-  for (const route of ["notify-student", "notify-lead", "notify-registration", "notify-unregistered"]) {
-    app.all(`/api/${route}`, express.json(), async (req, res) => {
+  for (const route of ["notify-student", "notify-lead", "notify-registration", "notify-unregistered", "notify-login", "notify-logout", "session", "sheet"]) {
+    app.all(`/api/${route}`, express.json({ limit: "10mb" }), async (req, res) => {
       // 아래 30초 폴링이 같은 사람을 한 번 더 알리지 않도록 표시
       const key = `${String(req.body?.name || "").trim()}-${String(req.body?.phone || "").trim()}`;
       if (route === "notify-student") knownStudentKeys.add(key);

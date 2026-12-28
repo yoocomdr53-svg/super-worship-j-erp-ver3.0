@@ -1,50 +1,103 @@
-
-const URL_KEY = 'EDU_PRO_WEBAPP_URL';
 const STORAGE_PREFIX = 'EDU_PRO_CACHE_';
 const CACHE_TTL = 1000 * 60; // 1분 캐시 (외부 수정 시 빠른 반영을 위함)
 
-// [소스 코드 고정 주소]
-// 아래 따옴표 안에 배포된 URL이 정확히 들어있는지 확인하세요.
-// 예: "https://script.google.com/macros/s/AKfycbx.../exec"
-const DEFAULT_WEBAPP_URL: string = ((import.meta as any).env?.VITE_GAS_URL || "") || "https://script.google.com/macros/s/AKfycbym7e2ne4n1cBLlf5kM4SozWqa689pU1Vq6eQBfcGQV_xkwhlpQE4v_kfOFHjdF-pWm/exec"; 
+// 시트 주소와 비밀 열쇠는 서버(/api/sheet)에만 있습니다. 화면은 로그인할 때 받은 출입증으로만 시트를 씁니다.
+const TOKEN_KEY = 'EDUPRO_TOKEN';
+const BOARD_KEY = 'EDUPRO_TOKEN_BOARD';
+try { localStorage.removeItem('EDU_PRO_WEBAPP_URL'); } catch (e) {} // 예전에 저장된 시트 주소 정리
 
-const cleanUrlString = (url: string | null): string => {
-  if (!url) return "";
-  let cleaned = url.trim().replace(/^["']|["']$/g, '');
-  if (cleaned.endsWith('/edit')) {
-      cleaned = cleaned.replace('/edit', '/exec');
+/** 따로 띄워 두는 현황판 창은 본 화면이 로그아웃되어도 계속 보이도록 자기 창에만 출입증을 보관 */
+const isBoardWindow = () => /^#\/(status-board|attendance-board|photo-capture-window)/.test(window.location.hash);
+
+export const getToken = (): string => {
+  try {
+    const main = localStorage.getItem(TOKEN_KEY) || '';
+    if (!isBoardWindow()) return main;
+    const own = sessionStorage.getItem(BOARD_KEY) || '';
+    if (!own && main) sessionStorage.setItem(BOARD_KEY, main);
+    return own || main;
+  } catch (e) { return ''; }
+};
+export const setToken = (token: string) => {
+  try {
+    if (isBoardWindow()) sessionStorage.setItem(BOARD_KEY, token);
+    if (!isBoardWindow() || localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, token);
+  } catch (e) {}
+};
+export const clearToken = () => {
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+};
+const expireSession = (token: string) => {
+  try {
+    if (getToken() !== token) return; // 그사이 다시 로그인함
+    if (isBoardWindow()) sessionStorage.removeItem(BOARD_KEY);
+    if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY);
+  } catch (e) {}
+  window.dispatchEvent(new Event('session-expired'));
+};
+
+const post = (path: string, body: unknown, token: string, signal?: AbortSignal, keepalive = false) => fetch(path, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(body),
+  signal,
+  keepalive,
+});
+
+let renewing: Promise<string> | null = null;
+/** 출입증 갱신: 계정이 아직 활성인지 서버가 확인. 빈 문자열 = 다시 로그인 필요 */
+const renew = (token: string): Promise<string> => {
+  if (!renewing) {
+    renewing = (async () => {
+      const now = getToken();
+      if (now && now !== token) return now; // 다른 창에서 이미 갱신함
+      const res = await post('/api/session', { op: 'renew' }, token);
+      if (res.status === 401) return '';
+      if (!res.ok) throw new Error(`Server Error ${res.status}`);
+      const next = (await res.json()).token as string;
+      if (getToken() === token) setToken(next);
+      return next;
+    })().finally(() => { renewing = null; });
   }
-  return cleaned;
+  return renewing;
 };
 
-let serverFetchedUrl: string | null = null;
-try {
-  fetch('/api/get-gas-url')
-    .then(r => r.json())
-    .then(d => {
-      if (d && d.url) {
-        serverFetchedUrl = d.url;
-        console.log('[SheetService] Synced GAS Webapp URL from server:', serverFetchedUrl);
-      }
-    })
-    .catch(e => console.warn('[SheetService] Synced GAS url fetch failed, using defaults', e));
-} catch (e) {}
-
-const getWebAppUrl = () => {
-    try {
-        const localUrl = localStorage.getItem(URL_KEY);
-        // 저장된 URL이 없거나, 기본 주소와 다른 예전 기본 주소라면 무시하고 새 기본주소 사용 유도
-        if (localUrl && localUrl.startsWith('http') && localUrl.length > 30) {
-            return cleanUrlString(localUrl);
-        }
-    } catch (e) {}
-    
-    if (serverFetchedUrl && serverFetchedUrl.startsWith('http')) {
-        return cleanUrlString(serverFetchedUrl);
-    }
-    
-    return cleanUrlString(DEFAULT_WEBAPP_URL);
+/** 로그인이 필요한 서버 요청. 출입증 시간이 지났으면 갱신한 뒤 한 번 더 보냄 */
+export const authFetch = async (path: string, body: unknown, signal?: AbortSignal, keepalive = false): Promise<Response> => {
+  const token = getToken();
+  const res = await post(path, body, token, signal, keepalive);
+  if (res.status !== 401 || !token) return res;
+  const next = await renew(token);
+  if (!next) { expireSession(token); return res; }
+  return post(path, body, next, signal);
 };
+
+/** 로그인 / 직원 가입 신청 */
+export const callSession = async (body: Record<string, unknown>): Promise<any> => {
+  const res = await post('/api/session', body, '');
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, ...data };
+};
+
+/** 사진이 크면 서버로 보낼 수 있는 크기로 줄임 */
+const MAX_UPLOAD = 3_800_000;
+const shrinkImage = (dataUrl: string): Promise<string> => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const c = canvas.getContext('2d');
+    if (!c) return reject(new Error('사진을 줄이지 못했습니다.'));
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.drawImage(img, 0, 0, canvas.width, canvas.height);
+    resolve(canvas.toDataURL('image/jpeg', 0.85));
+  };
+  img.onerror = () => reject(new Error('사진 파일을 읽지 못했습니다.'));
+  img.src = dataUrl;
+});
 
 const fetchCache: Record<string, { data: any, timestamp: number }> = {};
 const pendingRequests: Record<string, Promise<any>> = {};
@@ -107,46 +160,29 @@ const getCachedTable = (tableName: string) => {
     return null;
 };
 
-async function fetchWithRetry(url: string, options: RequestInit = {}, retries = 2, backoff = 500): Promise<Response> {
+async function readSheets(sheets: string[], retries = 2, backoff = 500): Promise<any> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s timeout
-  
+  const timeoutId = setTimeout(() => controller.abort(), 58000);
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
-    clearTimeout(timeoutId);
-    
-    if (!response.ok) {
-        if (response.status === 429 || response.status >= 500) {
-             throw new Error(`Server Error ${response.status}`);
-        }
-        return response; 
-    }
-    return response;
+    const res = await authFetch('/api/sheet', { sheets }, controller.signal);
+    if (res.status === 401 || res.status === 403) throw Object.assign(new Error('AuthError'), { final: true });
+    if (!res.ok) throw new Error(`Server Error ${res.status}`);
+    return await res.json();
   } catch (err: any) {
-    clearTimeout(timeoutId);
-    if (retries <= 0) throw err;
-    if (err.name === 'AbortError') {
-        console.warn('Request timeout, retrying...', retries, 'left');
-    }
-    
+    if (retries <= 0 || err.final) throw err;
     await new Promise(resolve => setTimeout(resolve, backoff));
-    return fetchWithRetry(url, options, retries - 1, backoff * 1.5);
+    return readSheets(sheets, retries - 1, backoff * 1.5);
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
 export const sheetService = {
-  getUrl(): string {
-    return getWebAppUrl();
-  },
-
-  getSystemDefaultUrl(): string {
-    return cleanUrlString(DEFAULT_WEBAPP_URL);
+  clearLocalData() {
+    clearCache();
   },
 
   async fetchMultiple(tableNames: string[], forceRefresh: boolean | string[] = false): Promise<Record<string, any[]> | null> {
-    const url = getWebAppUrl();
-    if (!url) return null;
-
     const result: Record<string, any[]> = {};
     const missingTables: string[] = [];
 
@@ -179,107 +215,15 @@ export const sheetService = {
 
     const fetchPromise = (async () => {
       try {
-        const separator = url.includes('?') ? '&' : '?';
-        const targetUrl = `${url}${separator}sheets=${encodeURIComponent(cacheKey)}&cache_bust=${Date.now()}`;
-        
-        const response = await fetchWithRetry(targetUrl, {
-            method: 'GET',
-            redirect: 'follow',
-        });
-
-        const contentType = response.headers.get("content-type");
-        if (contentType && contentType.indexOf("application/json") === -1) {
-            throw new Error("AuthError: 응답이 JSON이 아닙니다. 배포 시 '모든 사용자(Anyone)' 권한인지 확인하세요.");
-        }
-
-        if (!response.ok) {
-            throw new Error(`Network response failed: ${response.status}`);
-        }
-        
-        const data = await response.json();
-        
-        // 만약 단순화된 스크립트인 경우 GET 요청 시 테이블 데이터 대신 { status: "..." } 만 반환합니다.
-        // 이 경우 개별 테이블 데이터를 POST (action: read)를 통해 가져와서 통합해 줍니다.
-        if (data && data.status && !data.Students && !data.Registrations && !data.User_Master) {
-            console.log("[SheetService] Simple script detected in fetchMultiple! Fetching each table via POST action: 'read' instead...");
-            const fetchedData: Record<string, any[]> = {};
-            await Promise.all(missingTables.map(async (table) => {
-                try {
-                    const postRes = await fetch(url, {
-                        method: 'POST',
-                        redirect: 'follow',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            action: 'read',
-                            sheetName: table
-                        })
-                    });
-                    if (postRes.ok) {
-                        const json = await postRes.json();
-                        if (json && (json.success === true || json.result === 'success') && Array.isArray(json.data)) {
-                            fetchedData[table] = json.data;
-                            fetchCache[table] = { data: json.data, timestamp: Date.now() };
-                            saveToStorage(table, json.data);
-                        } else {
-                            fetchedData[table] = [];
-                        }
-                    } else {
-                        fetchedData[table] = [];
-                    }
-                } catch (e) {
-                    console.error(`[SheetService] Failed to fetch table ${table} via POST read:`, e);
-                    fetchedData[table] = [];
-                }
-            }));
-            return fetchedData;
-        }
-
-        if (data && data.result === 'error') {
-             console.error("GAS execution error:", data.message);
-             return null;
-        }
-
-        if (data) {
+        const data = await readSheets(cacheKey.split(','));
+        const owner = getToken();
+        if (data && owner) {
             Object.keys(data).forEach(key => {
-              const tableData = data[key];
-              fetchCache[key] = { data: tableData, timestamp: Date.now() };
-              saveToStorage(key, tableData);
+              fetchCache[key] = { data: data[key], timestamp: Date.now() };
+              saveToStorage(key, data[key]);
             });
         }
-
         return data;
-      } catch (error) {
-        console.warn("GET fetch failed, trying POST read fallback...", error);
-        try {
-            const fetchedData: Record<string, any[]> = {};
-            await Promise.all(missingTables.map(async (table) => {
-                try {
-                    const postRes = await fetch(url, {
-                        method: 'POST',
-                        redirect: 'follow',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            action: 'read',
-                            sheetName: table
-                        })
-                    });
-                    if (postRes.ok) {
-                        const json = await postRes.json();
-                        if (json && (json.success === true || json.result === 'success') && Array.isArray(json.data)) {
-                            fetchedData[table] = json.data;
-                            fetchCache[table] = { data: json.data, timestamp: Date.now() };
-                            saveToStorage(table, json.data);
-                        }
-                    }
-                } catch (e) {}
-            }));
-            if (Object.keys(fetchedData).length > 0) {
-                return fetchedData;
-            }
-        } catch (fallbackErr) {
-            console.error("Fallback POST fetch also failed:", fallbackErr);
-        }
-        throw error; 
       } finally {
         delete pendingRequests[cacheKey];
       }
@@ -306,106 +250,34 @@ export const sheetService = {
   },
 
   async sendAction(tableName: string, action: 'add' | 'update' | 'delete' | 'overwrite' | 'create_sheet' | 'sendEmail', data: any): Promise<boolean> {
-    const url = getWebAppUrl();
-    if (!url) return false;
-
     try {
-      // [Optimization] Only clear cache for the affected table
-      clearCache(tableName); 
-
-      // 1. Identify idColumn / idValue if possible
-      let idColumn = "";
-      let idValue = "";
-      if (data && typeof data === 'object') {
-        const foundKey = Object.keys(data).find(k => 
-          /ID|번호|코드|이메일|아이디|id/i.test(k)
-        );
-        if (foundKey) {
-          idColumn = foundKey;
-          idValue = data[foundKey];
-        } else if (Object.keys(data).length > 0) {
-          idColumn = Object.keys(data)[0];
-          idValue = data[idColumn];
-        }
-      }
-
-      // 2. Map standard actions to simpler script actions
-      let mappedAction: string = action;
-      if (action === 'add') {
-        mappedAction = 'create';
-      }
-
-      // 3. Build a dual-compatible payload containing BOTH sets of keys
-      const payloadBody = {
-        // Simple/Standard script keys (top-level parameters for doPost in simplified script)
-        action: mappedAction,
-        sheetName: tableName,
-        idColumn: idColumn,
-        idValue: idValue,
-        payload: data,
-
-        // Integrated master script expectations (top-level properties)
-        sheet: tableName,
-        data: data
-      };
-
-      console.log(`[SheetService] ${action} on ${tableName} (Dual Format Payload):`, payloadBody);
-      const response = await fetch(url, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payloadBody)
-      });
-
-      if (!response.ok) {
-          throw new Error(`HTTP Error ${response.status}`);
-      }
-
+      clearCache(tableName);
+      const response = await authFetch('/api/sheet', action === 'sendEmail' ? { action, data } : { sheet: tableName, action: action === 'add' ? 'create' : action, data });
       const result = await response.json();
-      
-      // Since the simple script returns { success: true } or { error: ... }
-      // while the integrated script returns { result: 'success' } or { result: 'error' } or others,
-      // let's handle both responses flexibly!
-      if (result && (result.result === 'error' || result.success === false || result.error)) {
-          console.error(`Server error during ${action}:`, result.message || result.error);
+      if (!response.ok || result?.result === 'error' || result?.success === false || result?.error) {
+          console.error(`Server error during ${action}:`, result?.message || result?.error);
           return false;
       }
-
       return true;
     } catch (error) {
       console.error(`Error sending ${action}:`, error);
-      // Fallback
-      try {
-          const idColumn = data && typeof data === 'object' ? Object.keys(data).find(k => /ID|번호|코드|이메일|아이디|id/i.test(k)) || Object.keys(data)[0] : "";
-          const idValue = idColumn ? data[idColumn] : "";
-          const mappedAction = action === 'add' ? 'create' : action;
-          
-          await fetch(url, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: mappedAction,
-              sheetName: tableName,
-              idColumn: idColumn,
-              idValue: idValue,
-              payload: data,
-              sheet: tableName,
-              data: data
-            })
-          });
-          return true; // Assume success in fallback
-      } catch (e) {
-          return false;
-      }
+      return false;
     }
   },
 
-  async uploadImage(id: string, fileName: string, base64Data: string, type: 'student' | 'expenditure' | 'payment' = 'student'): Promise<{ success: boolean, url?: string, message?: string }> {
-    const url = getWebAppUrl();
-    if (!url) return { success: false, message: "URL not configured" };
+  /** 미납 안내 메일 발송 */
+  async sendEmails(recipients: any[]): Promise<any> {
+    const response = await authFetch('/api/sheet', { action: 'sendEmail', data: { recipients } });
+    return response.json();
+  },
 
+  async uploadImage(id: string, fileName: string, base64Data: string, type: 'student' | 'expenditure' | 'payment' = 'student'): Promise<{ success: boolean, url?: string, message?: string }> {
     try {
+      if (base64Data.length > MAX_UPLOAD) {
+          if (!/^data:image\//.test(base64Data)) return { success: false, message: "파일이 너무 큽니다. 2.8MB보다 작은 파일로 올려 주세요." };
+          base64Data = await shrinkImage(base64Data);
+          fileName = fileName.replace(/\.\w+$/, '') + '.jpg';
+      }
       let safeFileName = fileName.replace(/[\\/:*?"<>|]/g, "_");
       
       let cleanBase64 = base64Data;
@@ -425,20 +297,9 @@ export const sheetService = {
       let lastError: any;
       for (let i = 0; i < 3; i++) {
         try {
-            const response = await fetch(url, {
-                method: 'POST',
-                redirect: 'follow',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({
-                  action: 'uploadImage',
-                  
-                  // For the simpler script (top level):
-                  base64: cleanBase64,
-                  filename: safeFileName,
-                  mimeType: mimeType,
-                  
-                  // For the integrated script (nested inside data object):
-                  data: {
+            const response = await authFetch('/api/sheet', {
+                action: 'uploadImage',
+                data: {
                       fileName: safeFileName,
                       base64Data: cleanBase64,
                       base64: cleanBase64,
@@ -447,7 +308,6 @@ export const sheetService = {
                       id: id, 
                       type: type 
                   }
-                })
             });
 
             if (!response.ok) {
@@ -482,29 +342,17 @@ export const sheetService = {
     }
   },
 
-  async testConnection(targetUrl: string): Promise<boolean> {
+  /** 서버를 거쳐 시트를 읽을 수 있는지 확인 */
+  async testConnection(): Promise<boolean> {
     try {
-      const cleanUrl = cleanUrlString(targetUrl);
-      const separator = cleanUrl.includes('?') ? '&' : '?';
-      const response = await fetch(`${cleanUrl}${separator}sheet=Students&cache_bust=${Date.now()}`);
-      
-      const contentType = response.headers.get("content-type");
-      if (contentType && contentType.indexOf("application/json") === -1) {
-          return false; 
-      }
-
-      if (!response.ok) return false;
-      
-      const data = await response.json();
-      return Array.isArray(data) || (typeof data === 'object' && data !== null);
+      const data = await readSheets(['Classes'], 0);
+      return Array.isArray(data?.Classes);
     } catch (e) {
-      console.warn("Connection test failed:", e);
       return false;
     }
   },
 
   isConnected(): boolean {
-    const url = getWebAppUrl();
-    return !!url && url.startsWith('https://script.google.com/');
+    return !!getToken();
   }
 };

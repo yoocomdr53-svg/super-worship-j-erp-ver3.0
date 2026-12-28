@@ -59,7 +59,8 @@ import { GlobalNotifier } from './components/GlobalNotifier';
 import MobileBottomNav from './components/MobileBottomNav';
 import { InstallPWA } from './components/InstallPWA';
 import InAppBrowserOverlay from './components/InAppBrowserOverlay';
-import { sheetService } from './sheetService';
+import { clearToken, getToken, sheetService } from './sheetService';
+import { notifyTelegram } from './telegramNotify';
 import { reportOnLogin, scheduleFirstReport } from './unregisteredReport';
 import { User, MenuPermission } from './types'; 
 import { EDU_APPLICATION_URL, MENU_ITEMS } from './constants';
@@ -355,7 +356,11 @@ const App: React.FC = () => {
 
         try {
             const storedUser = localStorage.getItem('EDUPRO_USER');
-            if (storedUser) {
+            if (storedUser && !getToken()) {
+                // 보안 강화 이전에 로그인한 기기는 한 번 다시 로그인
+                localStorage.removeItem('EDUPRO_USER');
+                setLogoutReason('expired');
+            } else if (storedUser) {
                 try {
                     const parsedUser = JSON.parse(storedUser);
                     setUser(parsedUser);
@@ -466,7 +471,7 @@ const App: React.FC = () => {
     fetchPermissions();
     
     // Use hard redirect for major state changes to ensure clean slate
-    window.location.replace('#/');
+    if (!isBoardRoute) window.location.replace('#/');
   };
 
   const handleLogout = (reason: any = '') => {
@@ -519,17 +524,12 @@ const App: React.FC = () => {
             console.warn("Logout time update failed:", e);
         });
 
-        fetch('/api/notify-logout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: localUser.name || localUser.email,
-                department: localUser.department || '-',
-                role: localUser.role || 'User',
-                reason: typeof reason === 'string' && reason ? reason : undefined
-            }),
-            keepalive: true
-        }).catch(console.error);
+        notifyTelegram('notify-logout', {
+            name: localUser.name || localUser.email,
+            department: localUser.department || '-',
+            role: localUser.role || 'User',
+            reason: typeof reason === 'string' && reason ? reason : undefined
+        });
     }
 
     if (reason === 'inactivity' && localUser) {
@@ -538,6 +538,8 @@ const App: React.FC = () => {
 
     // Reset states
     localStorage.removeItem('EDUPRO_USER');
+    clearToken();
+    sheetService.clearLocalData();
     setUser(null);
     setPermissions([]);
     if (reason && typeof reason === 'string') setLogoutReason(reason);
@@ -553,6 +555,19 @@ const App: React.FC = () => {
            location.pathname.startsWith('/attendance-board') || 
            location.pathname.startsWith('/photo-capture-window');
   }, [location.pathname]);
+
+  // 출입증이 만료되었거나 계정이 정지되면 로그인 화면으로
+  useEffect(() => {
+    const onExpired = () => {
+      localStorage.removeItem('EDUPRO_USER');
+      sheetService.clearLocalData();
+      setUser(null);
+      setPermissions([]);
+      setLogoutReason('expired');
+    };
+    window.addEventListener('session-expired', onExpired);
+    return () => window.removeEventListener('session-expired', onExpired);
+  }, []);
 
   // 예전 수강신청 링크(#/apply)는 홈페이지의 수강신청서로 연결
   const isOldApplyLink = location.pathname.startsWith('/apply');
@@ -583,7 +598,7 @@ const App: React.FC = () => {
   }
 
   // 로그인 화면 처리
-  if (!user && !isBoardRoute) {
+  if (!user && (!isBoardRoute || !getToken())) {
       return <><UpdateNotifier /><Login onLogin={handleLogin} logoutReason={logoutReason} /></>;
   }
 

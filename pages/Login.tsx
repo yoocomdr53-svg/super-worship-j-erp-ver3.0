@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Lock, Mail, Loader2, BookOpen, Check, ShieldCheck, User as UserIcon, AlertCircle, Link as LinkIcon, HelpCircle, Settings as SettingsIcon, Save, Activity, ArrowLeft, Key, Send, Smartphone, Download } from 'lucide-react';
-import { sheetService } from '../sheetService';
+import { callSession, sheetService, setToken } from '../sheetService';
+import { notifyTelegram } from '../telegramNotify';
 import { User } from '../types';
 
 interface LoginProps {
@@ -42,59 +43,19 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
     confirmPin: ''
   });
 
-  // Connection States
-  const [isConnected, setIsConnected] = useState(false);
-  const [isInitializing, setIsInitializing] = useState(true);
-  
   // Session Conflict Modal States
   const [showSessionConflict, setShowSessionConflict] = useState(false);
   const [pendingUser, setPendingUser] = useState<any>(null);
-
-  // Settings Modal States
-  const [showSettings, setShowSettings] = useState(false);
-  const [settingUrl, setSettingUrl] = useState('');
-  const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
 
   useEffect(() => {
       if (logoutReason === 'duplicate') {
           setError('다른 기기에서 로그인하여 현재 세션이 종료되었습니다.');
       } else if (logoutReason === 'inactivity') {
           setError('장시간 활동이 없어 자동 로그아웃되었습니다.');
+      } else if (logoutReason === 'expired') {
+          setError('안전을 위해 다시 로그인해 주세요.');
       }
   }, [logoutReason]);
-
-  const checkConnection = () => {
-    const connected = sheetService.isConnected();
-    setIsConnected(connected);
-    setIsInitializing(false);
-    setSettingUrl(sheetService.getUrl());
-    
-    if (connected) {
-        sheetService.fetchMultiple(['User_Master'], false).catch(() => {});
-    }
-  };
-
-  useEffect(() => {
-    checkConnection();
-  }, []);
-
-  const handleTestConnection = async () => {
-    if (!settingUrl) return;
-    setTestStatus('testing');
-    const result = await sheetService.testConnection(settingUrl);
-    setTestStatus(result ? 'success' : 'error');
-  };
-
-  const handleSaveSettings = () => {
-    if (testStatus === 'success') {
-        localStorage.setItem('EDU_PRO_WEBAPP_URL', settingUrl.trim());
-        checkConnection();
-        setShowSettings(false);
-        setError('');
-    } else {
-        alert("먼저 [연결 테스트]를 수행하여 성공해야 저장할 수 있습니다.");
-    }
-  };
 
   const resetFindStates = () => {
     setFindName('');
@@ -125,34 +86,14 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
     setError('');
 
     try {
-      if (!sheetService.isConnected()) {
-        throw new Error("NoURL");
-      }
-
-      const result = await sheetService.fetchMultiple(['User_Master'], true);
-      const users = result?.User_Master;
-      
-      if (!users) throw new Error("FetchFailed");
-
-      const foundUser = users.find((u: any) => {
-          const uId = String(u['아이디'] || u.id || '').trim();
-          const uPin = String(u['PIN'] || u.pin || '').trim();
-          return uId.toLowerCase() === userId.toLowerCase() && uPin === pin;
-      });
-
-      if (!foundUser) {
-          throw new Error("InvalidCredentials");
-      }
-
-      const status = String(foundUser['상태'] || foundUser.status || '비활성');
-      if (status === '승인대기') {
-          setError('관리자 승인을 기다리고 있는 계정입니다.');
+      const out = await callSession({ op: 'login', id: userId.trim(), pin });
+      if (!out.ok || !out.token) {
+          setError(out.message || '서버 연결 실패. 인터넷 연결을 확인하고 다시 시도하세요.');
           setLoading(false);
           return;
       }
-      if (status !== '활성' && status !== 'Active' && status !== '정상') {
-          throw new Error("InactiveAccount");
-      }
+      const foundUser = out.user;
+      foundUser.__token = out.token;
 
       const idKey = foundUser['아이디'] !== undefined ? '아이디' : (foundUser.id !== undefined ? 'id' : '아이디');
       const idValue = foundUser[idKey];
@@ -172,15 +113,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
       await proceedLogin(foundUser, false);
 
     } catch (err: any) {
-      if (err.message === "NoURL") {
-          setError('시스템 미연동: 우측 하단 [설정] 버튼을 눌러 GAS URL을 입력하세요.');
-      } else if (err.message === "InvalidCredentials") {
-          setError('아이디(ID) 또는 비밀번호(PIN)가 일치하지 않습니다.');
-      } else if (err.message === "InactiveAccount") {
-          setError('비활성화되었거나 접근이 제한된 계정입니다.');
-      } else {
-          setError('서버 연결 실패. URL을 확인하거나 인터넷 연결을 점검하세요.');
-      }
+      setError('서버 연결 실패. 인터넷 연결을 확인하고 다시 시도하세요.');
       setLoading(false);
     }
   };
@@ -205,19 +138,11 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
               sessionId: sessionId
           };
           
+          setToken(user.__token);
           onLogin(userObj);
           
           // Notify admin via server (Telegram)
-          fetch('/api/notify-login', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                  name: userObj.name,
-                  department: userObj.department,
-                  role: userObj.role
-              }),
-              keepalive: true
-          }).catch(console.error);
+          notifyTelegram('notify-login', { name: userObj.name, department: userObj.department, role: userObj.role });
 
           // Background Update
           sheetService.sendAction('User_Master', 'update', {
@@ -253,48 +178,16 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
     }
 
     try {
-        const result = await sheetService.fetchMultiple(['User_Master'], true);
-        const users = result?.User_Master || [];
-        const isDuplicate = users.some((u: any) => String(u['아이디'] || u.id || '').trim().toLowerCase() === signupForm.id.trim().toLowerCase());
-        
-        if (isDuplicate) {
-            setError('이미 사용 중인 아이디입니다.');
-            setLoading(false);
-            return;
-        }
-
-        const signupData = {
-            "아이디": signupForm.id.trim(),
-            "이름": signupForm.name.trim(),
-            "휴대폰": signupForm.phone.trim(),
-            "부서": signupForm.department,
-            "이메일": signupForm.email.trim(),
-            "PIN": signupForm.pin,
-            "권한레벨": "Guest",
-            "상태": "승인대기",
-            "등록일": new Date().toLocaleDateString('ko-KR')
-        };
-
-        const success = await sheetService.sendAction('User_Master', 'add', signupData);
-        if (success) {
+        const out = await callSession({
+            op: 'signup', id: signupForm.id.trim(), name: signupForm.name.trim(), phone: signupForm.phone.trim(),
+            department: signupForm.department, email: signupForm.email.trim(), pin: signupForm.pin
+        });
+        if (out.ok) {
             alert('관리자 승인요청 합니다.');
             setMode('login');
             resetFindStates();
-            
-            // Notify admin via server (Telegram)
-            fetch('/api/notify-signup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: signupForm.name,
-                    id: signupForm.id,
-                    department: signupForm.department,
-                    phone: signupForm.phone
-                }),
-                keepalive: true
-            }).catch(console.error);
         } else {
-            setError('회원가입 요청에 실패했습니다.');
+            setError(out.message || '회원가입 요청에 실패했습니다.');
         }
     } catch (err) {
         setError('서버 통신 중 오류가 발생했습니다.');
@@ -480,9 +373,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
           )}
 
           <div className="mt-auto pt-3 md:pt-8 flex items-center justify-between border-t border-slate-50">
-             <button onClick={() => setShowSettings(true)} className="p-2 text-slate-300 hover:text-slate-500 hover:bg-slate-50 rounded-full transition-all">
-                <SettingsIcon size={18} />
-             </button>
+             <span />
              <div className="flex gap-4">
                 <button type="button" onClick={() => window.dispatchEvent(new Event('trigger-pwa-install'))} className="text-[10px] font-bold text-slate-400 hover:text-slate-600 flex items-center gap-1">
                     <Smartphone size={12} /> 모바일 앱 설치
@@ -510,37 +401,6 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
                 </p>
             </div>
         </div>
-
-        {/* Settings Modal */}
-        {showSettings && (
-            <div className="absolute inset-0 bg-white/95 backdrop-blur-md z-[100] flex items-center justify-center p-6 animate-in fade-in duration-300">
-                <div className="w-full max-w-sm space-y-6">
-                    <div className="text-center">
-                        <LinkIcon className="mx-auto text-blue-600 mb-4" size={32} />
-                        <h2 className="text-xl font-black text-slate-900">서버 연결 설정</h2>
-                        <p className="text-sm text-slate-400 font-medium">Google Apps Script URL을 입력하세요.</p>
-                    </div>
-                    <div className="space-y-4">
-                        <input 
-                            type="text" 
-                            className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl text-xs font-mono outline-none focus:ring-2 focus:ring-blue-600/20" 
-                            value={settingUrl}
-                            onChange={e => setSettingUrl(e.target.value)}
-                            placeholder="https://script.google.com/..."
-                        />
-                        <div className="flex gap-2">
-                            <button onClick={handleTestConnection} className="flex-1 py-3 bg-white border border-slate-100 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-50">
-                                {testStatus === 'testing' ? '테스트 중...' : '연결 테스트'}
-                            </button>
-                            <button onClick={handleSaveSettings} disabled={testStatus !== 'success'} className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold text-sm disabled:opacity-50">
-                                저장하기
-                            </button>
-                        </div>
-                    </div>
-                    <button onClick={() => setShowSettings(false)} className="w-full text-sm font-bold text-slate-400">닫기</button>
-                </div>
-            </div>
-        )}
 
         {/* Session Conflict Modal */}
         {showSessionConflict && (

@@ -14,7 +14,8 @@ GitHub에 올려 **Vercel 또는 Netlify** 로 배포하도록 설정되어 있�
 새 스프레드시트로 바꾸려면:
 1. 스프레드시트 → 확장 프로그램 → Apps Script → `new_code.txt` 내용 전체 붙여넣기
 2. `setup` 함수 실행(권한 승인) → 배포 → 새 배포 → 웹 앱 / 실행: 나 / 액세스: **모든 사용자**
-3. 발급된 `.../exec` URL을 환경변수 `VITE_GAS_URL` 에 입력 (또는 앱의 설정 화면에서 입력)
+3. 발급된 `.../exec` URL을 환경변수 `VITE_GAS_URL` 에 입력
+4. `google-apps-script/잠금.gs` 를 Apps Script 에 새 파일로 추가하고, 파일 맨 위 설명대로 열쇠를 만들어 `SHEET_KEY` 에 입력
 
 ## 2. GitHub 업로드
 ```bash
@@ -36,6 +37,7 @@ git push -u origin main
 ## 환경변수
 | 이름 | 필수 | 설명 |
 |---|---|---|
+| `SHEET_KEY` | 필수 | 구글시트 비밀 열쇠. 서버에서만 사용 |
 | `VITE_GAS_URL` | 선택 | GAS 웹 앱 URL. 비우면 소스의 기본 URL 사용 |
 | `VITE_TELEGRAM_BOT_TOKEN` | 선택 | 텔레그램 봇 토큰 (서버 함수에서만 사용) |
 | `VITE_TELEGRAM_CHAT_ID` | 선택 | 알림 받을 채팅 ID |

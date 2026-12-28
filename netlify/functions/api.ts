@@ -10,7 +10,7 @@ export default async (req: Request): Promise<Response> => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     try { body = await req.json(); } catch { body = {}; }
   }
-  const out = await handleApi(route, req.method, body);
+  const out = await handleApi(route, req.method, body, { headers: Object.fromEntries(req.headers) });
   return new Response(JSON.stringify(out.body), {
     status: out.status,
     headers: { 'Content-Type': 'application/json; charset=utf-8' },

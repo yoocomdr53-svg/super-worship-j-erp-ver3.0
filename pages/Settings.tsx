@@ -475,11 +475,8 @@ const MANIFEST_CODE = JSON.stringify(MANIFEST_OBJ, null, 2);
 
 const Settings: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'fees' | 'system' | 'auth' | 'security' | 'approvals'>('fees');
-  const [url, setUrl] = useState('');
-  const [isSaved, setIsSaved] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isManifestCopied, setIsManifestCopied] = useState(false);
-  const [urlError, setUrlError] = useState('');
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [loading, setLoading] = useState(false);
   
@@ -503,9 +500,6 @@ const Settings: React.FC = () => {
   });
 
   useEffect(() => {
-    const currentUrl = sheetService.getUrl();
-    if (currentUrl) setUrl(currentUrl);
-    
     const storedLogoutTime = localStorage.getItem('EDU_PRO_AUTO_LOGOUT');
     if (storedLogoutTime) setAutoLogoutTime(storedLogoutTime);
 
@@ -519,55 +513,9 @@ const Settings: React.FC = () => {
     window.dispatchEvent(new Event('auto-logout-update'));
   };
 
-  const handleUrlSave = () => {
-    let cleanUrl = url.trim().replace(/^["']|["']$/g, '');
-    if (cleanUrl.endsWith('/edit')) { cleanUrl = cleanUrl.replace('/edit', '/exec'); }
-    if (!cleanUrl.startsWith('https://script.google.com/')) { setUrlError('올바른 Google Apps Script 웹 앱 URL 형식이 아닙니다.'); return; }
-    
-    localStorage.setItem('EDU_PRO_WEBAPP_URL', cleanUrl);
-    setUrl(cleanUrl); 
-    setUrlError(''); 
-    setIsSaved(true);
-    
-    // Sync to backend persistently
-    fetch('/api/set-gas-url', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: cleanUrl })
-    }).catch(err => console.error('Failed to sync GAS URL to backend server:', err));
-
-    // [중요] 페이지 새로고침(reload)을 제거하고, 이벤트를 통해 전역 상태 업데이트
-    window.dispatchEvent(new Event('db-connection-update'));
-    
-    setTimeout(() => setIsSaved(false), 3000);
-  };
-
   const handleTestConnection = async () => {
-    if (!url) return;
     setTestStatus('testing');
-    
-    const cleanUrl = url.trim().replace(/^["']|["']$/g, '');
-    if (cleanUrl.endsWith('/edit')) setUrl(cleanUrl.replace('/edit', '/exec'));
-    
-    const result = await sheetService.testConnection(cleanUrl);
-    setTestStatus(result ? 'success' : 'error');
-    
-    if (result) { 
-        // [중요] 테스트 성공 시 자동 저장 및 상태 업데이트
-        localStorage.setItem('EDU_PRO_WEBAPP_URL', cleanUrl); 
-        setUrl(cleanUrl);
-
-        // Sync to backend persistently
-        fetch('/api/set-gas-url', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: cleanUrl })
-        }).catch(err => console.error('Failed to sync tested GAS URL to backend server:', err));
-
-        window.dispatchEvent(new Event('db-connection-update'));
-        setIsSaved(true);
-        setTimeout(() => setIsSaved(false), 3000);
-    }
+    setTestStatus(await sheetService.testConnection() ? 'success' : 'error');
   };
 
   const handleCopyCode = () => { navigator.clipboard.writeText(PURE_GAS_CODE); setIsCopied(true); setTimeout(() => setIsCopied(false), 2000); };
@@ -923,21 +871,9 @@ const Settings: React.FC = () => {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
             <div className="space-y-6">
                 <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
-                    <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2"><LinkIcon size={20} className="text-blue-500" /> Web App URL 연결</h2>
-                    
-                    <div className="mb-4 bg-indigo-50 p-3 rounded-xl border border-indigo-100 text-[11px] text-indigo-700 leading-relaxed font-bold">
-                        <AlertCircle size={14} className="inline mr-1 mb-0.5" />
-                        공유 후에도 연결을 유지하려면 소스 코드(sheetService.ts) 내 <strong>DEFAULT_WEBAPP_URL</strong> 변수에 URL을 직접 입력하세요.
-                    </div>
-
-                    <div className="relative">
-                        <input type="text" placeholder="https://script.google.com/..." className="w-full pl-4 pr-12 py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500" value={url} onChange={(e) => setUrl(e.target.value)} />
-                    </div>
-                    {urlError && <div className="flex items-center gap-2 text-rose-500 text-xs font-bold px-2 mt-2"><AlertCircle size={14} />{urlError}</div>}
-                    <div className="flex gap-3 mt-4">
-                        <button onClick={handleTestConnection} className={`flex-1 py-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${testStatus === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-600'}`}>{testStatus === 'testing' ? <Loader2 className="animate-spin" size={18}/> : <Activity size={18}/>} 연결 테스트</button>
-                        <button onClick={handleUrlSave} className="flex-1 py-4 bg-blue-600 text-white rounded-xl font-bold shadow-lg hover:bg-blue-700 transition-all">{isSaved ? '저장 완료' : '설정 저장'}</button>
-                    </div>
+                    <h2 className="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2"><LinkIcon size={20} className="text-blue-500" /> 구글시트 연결</h2>
+                    <p className="text-sm text-slate-500 leading-relaxed mb-4">시트 주소와 비밀 열쇠는 서버에만 보관합니다. 로그인한 사람만 이 연결을 쓸 수 있습니다.</p>
+                    <button onClick={handleTestConnection} disabled={testStatus === 'testing'} className={`w-full py-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${testStatus === 'success' ? 'bg-emerald-50 text-emerald-600' : testStatus === 'error' ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600'}`}>{testStatus === 'testing' ? <Loader2 className="animate-spin" size={18}/> : <Activity size={18}/>} {testStatus === 'success' ? '정상 연결됨' : testStatus === 'error' ? '연결 실패, 다시 확인' : '연결 확인'}</button>
                 </div>
                 
                 <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">

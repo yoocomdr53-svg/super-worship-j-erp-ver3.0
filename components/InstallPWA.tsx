@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Download, X, Smartphone, Monitor, ShieldCheck, Zap, CheckCircle, CheckCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { sheetService } from '../sheetService';
 
 export const InstallPWA: React.FC = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -90,9 +89,8 @@ export const InstallPWA: React.FC = () => {
   };
 
   const handleInstallClick = async () => {
-    // 1. Google Apps Script URL 자동 복사
-    const gasUrl = sheetService.getUrl();
-    const targetUrl = gasUrl || window.location.origin;
+    // 1. ERP 주소 자동 복사
+    const targetUrl = window.location.origin;
     
     const success = await copyToClipboard(targetUrl);
     if (success) {
@@ -198,8 +196,7 @@ export const InstallPWA: React.FC = () => {
               <div className="space-y-3">
                 <button 
                   onClick={async () => {
-                    const gasUrl = sheetService.getUrl();
-                    const success = await copyToClipboard(gasUrl || window.location.origin);
+                    const success = await copyToClipboard(window.location.origin);
                     if (success) {
                       setCopied(true);
                       setTimeout(() => setCopied(false), 3000);

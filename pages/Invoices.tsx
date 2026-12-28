@@ -306,18 +306,7 @@ const Invoices: React.FC = () => {
                 return;
             }
 
-            const url = sheetService.getUrl();
-            const response = await fetch(url, {
-                method: 'POST',
-                redirect: 'follow',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ 
-                    action: 'sendEmail', 
-                    data: { recipients: validTargets } 
-                })
-            });
-            
-            const result = await response.json();
+            const result = await sheetService.sendEmails(validTargets);
             
             if (result && result.result === 'success') {
                 setSendResult({ 

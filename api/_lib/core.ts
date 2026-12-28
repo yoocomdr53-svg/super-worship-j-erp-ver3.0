@@ -6,7 +6,10 @@
  *  - VITE_TELEGRAM_BOT_TOKEN (또는 TELEGRAM_BOT_TOKEN)
  *  - VITE_TELEGRAM_CHAT_ID   (또는 TELEGRAM_CHAT_ID)
  *  - VITE_GAS_URL            (구글 Apps Script 웹 앱 URL)
+ *  - SHEET_KEY               (구글시트 비밀 열쇠)
  */
+import { gzipSync } from 'node:zlib';
+import { callSheet, handleSession, handleSheet, session } from './secure.js';
 
 const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbym7e2ne4n1cBLlf5kM4SozWqa689pU1Vq6eQBfcGQV_xkwhlpQE4v_kfOFHjdF-pWm/exec';
@@ -105,32 +108,20 @@ export function buildUnregisteredReport(students: any[], now = new Date()): { co
 
 async function fetchSheets(gasUrl: string, names: string[]): Promise<Record<string, any[]> | null> {
   try {
-    const sep = gasUrl.includes('?') ? '&' : '?';
-    const res = await fetch(`${gasUrl}${sep}sheets=${encodeURIComponent(names.join(','))}&cache_bust=${Date.now()}`, {
-      redirect: 'follow',
-      signal: AbortSignal.timeout(45000),
-    });
-    const data: any = await res.json();
+    const data = await callSheet(gasUrl, { sheets: names }, 45000);
     return names.every((n) => Array.isArray(data?.[n])) ? data : null;
   } catch (e) {
-    console.error('[Sheet] read failed', e);
+    console.error('[Sheet] read failed', (e as Error).name);
     return null;
   }
 }
 
 async function writeSheet(gasUrl: string, sheet: string, action: 'update' | 'delete' | 'overwrite', data: unknown): Promise<boolean> {
   try {
-    const res = await fetch(gasUrl, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, sheetName: sheet, sheet, data }),
-      signal: AbortSignal.timeout(30000),
-    });
-    const out: any = await res.json();
+    const out = await callSheet(gasUrl, { action, sheetName: sheet, sheet, data }, 30000);
     return out?.result === 'success' || out?.success === true;
   } catch (e) {
-    console.error('[Sheet] write failed', e);
+    console.error('[Sheet] write failed', (e as Error).name);
     return false;
   }
 }
@@ -204,38 +195,34 @@ async function notifyNewStudents(gasUrl: string): Promise<ApiResult> {
 
 export type ApiContext = { headers?: Record<string, unknown>; gasUrl?: string };
 
+const notifySignup = (b: any) => sendTelegram(
+  `<b>[신규 회원가입 승인요청]</b>\n👤 이름: ${escapeHtml(b.name)}\n🆔 아이디: ${escapeHtml(b.id)}\n🏢 부서: ${escapeHtml(b.department)}\n📱 휴대폰: ${escapeHtml(b.phone || '-')}\n⏰ 시간: ${nowKst()}`
+);
+
+/** 로그인한 화면에서만 보낼 수 있는 알림 */
+const LOGIN_ONLY = ['notify-login', 'notify-logout', 'notify-student', 'notify-lead', 'notify-registration', 'notify-unregistered'];
+
 export async function handleApi(route: string, method: string, body: any, ctx: ApiContext = {}): Promise<ApiResult> {
   const b = body && typeof body === 'object' ? body : {};
   const gasUrl = ctx.gasUrl || process.env.VITE_GAS_URL || DEFAULT_GAS_URL;
 
+  if (method === 'POST' && LOGIN_ONLY.includes(route) && !session(ctx.headers)) return { status: 401, body: { error: 'Unauthorized' } };
+
   switch (route) {
     case 'health':
-      return { status: 200, body: { status: 'ok', runtime: 'serverless' } };
+      return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY } };
 
-    case 'get-gas-url':
-      return { status: 200, body: { url: process.env.VITE_GAS_URL || DEFAULT_GAS_URL } };
-
-    case 'set-gas-url': {
-      // 서버리스에는 영구 저장소(파일)가 없습니다. 각 브라우저의 localStorage 와
-      // VITE_GAS_URL 환경변수가 주소를 보관하므로 여기서는 검증만 하고 성공으로 응답합니다.
+    case 'session':
+    case 'sheet': {
       if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
-      const url = typeof b.url === 'string' ? b.url : '';
-      if (!url.startsWith('http')) return { status: 400, body: { error: 'Invalid URL' } };
-      return { status: 200, body: { success: true, url, persisted: false } };
+      const c = { headers: ctx.headers, gasUrl };
+      return route === 'sheet' ? handleSheet(b, c) : handleSession(b, c, notifySignup);
     }
 
     case 'notify-login': {
       if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
       await sendTelegram(
         `<b>[사용자 로그인 알림]</b>\n👤 이름: ${escapeHtml(b.name)}\n🏢 부서: ${escapeHtml(b.department)}\n🔒 권한: ${escapeHtml(b.role)}\n⏰ 시간: ${nowKst()}`
-      );
-      return { status: 200, body: { success: true } };
-    }
-
-    case 'notify-signup': {
-      if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
-      await sendTelegram(
-        `<b>[신규 회원가입 승인요청]</b>\n👤 이름: ${escapeHtml(b.name)}\n🆔 아이디: ${escapeHtml(b.id)}\n🏢 부서: ${escapeHtml(b.department)}\n📱 휴대폰: ${escapeHtml(b.phone || '-')}\n⏰ 시간: ${nowKst()}`
       );
       return { status: 200, body: { success: true } };
     }
@@ -319,5 +306,14 @@ export const vercelHandler = (route: string) => async (req: any, res: any) => {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
   const out = await handleApi(route, req.method || 'GET', body, { headers: req.headers });
+  res.setHeader('Cache-Control', 'no-store');
+  const text = JSON.stringify(out.body);
+  // 시트가 커져도 서버 응답 한도(4.5MB)를 넘지 않도록 압축
+  if (text.length > 200_000 && String(req.headers['accept-encoding'] || '').includes('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.status(out.status).send(gzipSync(text));
+    return;
+  }
   res.status(out.status).json(out.body);
 };
