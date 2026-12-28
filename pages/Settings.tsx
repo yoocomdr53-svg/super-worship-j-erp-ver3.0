@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import HomepageSettings from '../components/HomepageSettings';
+import TelegramSettings from '../components/TelegramSettings';
 
 const PURE_GAS_CODE = `/**
  * Super j Worship ERP v16.4 - User Schema Update & Explicit Sheet Creation
@@ -874,6 +875,7 @@ const Settings: React.FC = () => {
       {activeTab === 'system' && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
             <div className="space-y-6">
+                <TelegramSettings />
                 <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
                     <h2 className="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2"><LinkIcon size={20} className="text-blue-500" /> 구글시트 연결</h2>
                     <p className="text-sm text-slate-500 leading-relaxed mb-4">시트 주소와 비밀 열쇠는 서버에만 보관합니다. 로그인한 사람만 이 연결을 쓸 수 있습니다.</p>

@@ -3,8 +3,8 @@
  * server.ts 의 /api/* 라우트 중 "상태가 필요 없는 것"만 옮겼습니다.
  *
  * 환경변수
- *  - VITE_TELEGRAM_BOT_TOKEN (또는 TELEGRAM_BOT_TOKEN)
- *  - VITE_TELEGRAM_CHAT_ID   (또는 TELEGRAM_CHAT_ID)
+ *  - TELEGRAM_BOT_TOKEN (예전 이름 VITE_TELEGRAM_BOT_TOKEN 도 됨)
+ *  - TELEGRAM_CHAT_ID   (선택. 없으면 ERP 설정에서 고른 대화방)
  *  - VITE_GAS_URL            (구글 Apps Script 웹 앱 URL)
  *  - SHEET_KEY               (구글시트 비밀 열쇠)
  */
@@ -24,9 +24,52 @@ const escapeHtml = (text: unknown): string => {
 
 const nowKst = () => new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
+const botToken = () => (process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
+const SYSTEM_SHEET = 'System_Settings';
+let chat = { id: '', at: 0 };
+/** 알림 받을 대화방: 환경변수가 없으면 ERP [설정 → 시스템 설정]에서 고른 방 */
+async function chatOf(): Promise<string> {
+  const fixed = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID;
+  if (fixed) return fixed;
+  if (Date.now() - chat.at < 60_000) return chat.id;
+  const rows = (await fetchSheets(process.env.VITE_GAS_URL || DEFAULT_GAS_URL, [SYSTEM_SHEET]))?.[SYSTEM_SHEET];
+  if (rows) chat = { id: String(rows.find((r) => r['키'] === 'telegramChat')?.['값'] ?? ''), at: Date.now() };
+  return chat.id;
+}
+
+/** 관리자 화면의 텔레그램 연결: 봇에게 말을 건 대화방 목록 보기, 고르기 */
+async function telegramSetup(b: any, gasUrl: string): Promise<ApiResult> {
+  const token = botToken();
+  if (!token) return { status: 200, body: { result: 'success', ready: false } };
+  const bot = async (path: string) => (await fetch(`https://api.telegram.org/bot${token}/${path}`, { signal: AbortSignal.timeout(15000) })).json() as Promise<any>;
+  try {
+    const me = await bot('getMe');
+    if (!me?.ok) return { status: 200, body: { result: 'success', ready: true, wrong: true } };
+    const up = await bot('getUpdates?limit=100');
+    const found = new Map<string, { id: string; name: string; group: boolean }>();
+    for (const u of up?.result || []) {
+      const c = (u.message || u.edited_message || u.my_chat_member || u.channel_post)?.chat;
+      if (c) found.set(String(c.id), { id: String(c.id), name: String(c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || c.id), group: c.type !== 'private' });
+    }
+    if (b.pick) {
+      const to = found.get(String(b.pick));
+      if (!to) return { status: 400, body: { result: 'error', message: '대화방을 다시 불러온 뒤 골라 주세요.' } };
+      const row = { '키': 'telegramChat', '값': to.id };
+      if (!(await writeSheet(gasUrl, SYSTEM_SHEET, 'update', row)) && !(await writeSheet(gasUrl, SYSTEM_SHEET, 'create', row))) return { status: 502, body: { result: 'error', message: '저장하지 못했습니다.' } };
+      chat = { id: to.id, at: Date.now() };
+      const sent = await sendTelegram(`<b>[알림 연결 완료]</b>\n이 대화방으로 수강 신청, 신규 등록, 미등록 알림을 보내 드립니다.\n⏰ 시간: ${nowKst()}`);
+      return { status: 200, body: { result: 'success', sent } };
+    }
+    return { status: 200, body: { result: 'success', ready: true, bot: me.result.username, name: me.result.first_name, current: await chatOf(), chats: [...found.values()].reverse() } };
+  } catch (e) {
+    console.error('[Telegram] setup failed', (e as Error).name);
+    return { status: 502, body: { result: 'error', message: '텔레그램에 연결하지 못했습니다.' } };
+  }
+}
+
 async function sendTelegram(message: string): Promise<boolean> {
-  const token = process.env.VITE_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.VITE_TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHAT_ID;
+  const token = botToken();
+  const chatId = token ? await chatOf() : '';
   if (!token || !chatId) {
     console.warn('[Telegram] Token or Chat ID is missing. Skipping.');
     return false;
@@ -117,7 +160,7 @@ async function fetchSheets(gasUrl: string, names: string[]): Promise<Record<stri
   }
 }
 
-async function writeSheet(gasUrl: string, sheet: string, action: 'update' | 'delete' | 'overwrite', data: unknown): Promise<boolean> {
+async function writeSheet(gasUrl: string, sheet: string, action: 'create' | 'update' | 'delete' | 'overwrite', data: unknown): Promise<boolean> {
   try {
     const out = await callSheet(gasUrl, { action, sheetName: sheet, sheet, data }, 30000);
     return out?.result === 'success' || out?.success === true;
@@ -220,6 +263,12 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
     case 'sheet': {
       if (method !== 'POST') return { status: 405, body: { error: 'Method not allowed' } };
       const c = { headers: ctx.headers, gasUrl };
+      if (route === 'sheet' && b.action === 'telegram') {
+        const who = session(ctx.headers);
+        if (!who) return { status: 401, body: { result: 'error', message: '로그인이 필요합니다.' } };
+        if (who.r !== 'SuperAdmin' && who.r !== 'Admin') return { status: 403, body: { result: 'error', message: '관리자만 할 수 있는 작업입니다.' } };
+        return telegramSetup(b, gasUrl);
+      }
       return route === 'sheet' ? handleSheet(b, c) : handleSession(b, c, notifySignup);
     }
 

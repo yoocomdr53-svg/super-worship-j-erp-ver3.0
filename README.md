@@ -39,8 +39,8 @@ git push -u origin main
 |---|---|---|
 | `SHEET_KEY` | 필수 | 구글시트 비밀 열쇠. 서버에서만 사용 |
 | `VITE_GAS_URL` | 선택 | GAS 웹 앱 URL. 비우면 소스의 기본 URL 사용 |
-| `VITE_TELEGRAM_BOT_TOKEN` | 선택 | 텔레그램 봇 토큰 (서버 함수에서만 사용) |
-| `VITE_TELEGRAM_CHAT_ID` | 선택 | 알림 받을 채팅 ID |
+| `TELEGRAM_BOT_TOKEN` | 선택 | 텔레그램 봇 토큰 (서버 함수에서만 사용) |
+| `TELEGRAM_CHAT_ID` | 선택 | 알림 받을 채팅 ID. 비우면 ERP [설정 → 시스템 설정]에서 고른 대화방 |
 | `VITE_SOCKET_URL` | 선택 | 별도 실시간 서버 주소 (아래 참고) |
 
 `VITE_GAS_URL`, `VITE_SOCKET_URL` 을 바꾸면 **재배포(빌드)** 해야 반영됩니다.
