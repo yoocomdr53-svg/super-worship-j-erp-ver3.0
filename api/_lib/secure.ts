@@ -4,7 +4,7 @@
  *
  * 환경변수: SHEET_KEY = Apps Script '잠금' 파일에서 만든 비밀 열쇠
  */
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ApiResult } from './core.js';
 
 type Row = Record<string, any>;
@@ -20,7 +20,7 @@ const ACTIONS = ['create', 'add', 'update', 'delete', 'overwrite', 'create_sheet
 export const deny = (status: number, message: string, code = ''): ApiResult => ({ status, body: { result: 'error', message, code } });
 export const str = (v: unknown) => String(v ?? '').trim();
 const idOf = (u: Row) => str(u['아이디'] || u.id);
-const pinOf = (u: Row) => str(u['PIN'] || u.pin);
+const pinOf = (u: Row) => str(u['PIN'] || u.pin).replace(/^'/, '');
 const roleOf = (u: Row) => str(u['권한레벨'] || u.role) || 'User';
 const statusOf = (u: Row) => str(u['상태'] || u.status) || '비활성';
 const isAdmin = (r: string) => r === 'SuperAdmin' || r === 'Admin';
@@ -94,7 +94,68 @@ const ipOf = (h: Record<string, unknown> = {}) => str(h['x-real-ip'] || h['x-for
 
 export const noFormula = (v: unknown, max = 100) => { const s = str(v).replace(/[\u0000-\u001f]/g, ' ').slice(0, max); return /^[=+\-@]/.test(s) ? `'${s}` : s; };
 
-/** /api/session : 로그인, 출입증 갱신, 직원 가입 신청 */
+const mailOf = (u: Row) => str(u['이메일'] || u.email).replace(/^'/, '').toLowerCase();
+const nameOf = (u: Row) => str(u['이름'] || u.name).replace(/^'/, '');
+const MAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
+
+/** 비밀번호 확인 코드와 짝이 되는 표. 로그인 출입증과는 서명이 달라 서로 바꿔 쓸 수 없음 */
+type Ticket = { i: string; p: string; c: string; e: number };
+const packTicket = (t: Ticket) => { const x = Buffer.from(JSON.stringify(t)).toString('base64url'); return `${x}.${mac(`staff-find:${x}`)}`; };
+const openTicket = (v: unknown): Ticket | null => {
+  const [x, sig] = str(v).split('.');
+  if (!x || !sig || !same(sig, mac(`staff-find:${x}`))) return null;
+  try { const t = JSON.parse(Buffer.from(x, 'base64url').toString()); return t.e > Date.now() ? t : null; } catch { return null; }
+};
+const sendMail = async (gasUrl: string, to: Row, subject: string, body: string): Promise<boolean> => {
+  const out = await callSheet(gasUrl, { action: 'sendEmail', data: { recipients: [{ name: nameOf(to), email: mailOf(to) }], subject, body } });
+  if (out?.result === 'success' && !out.failed) return true;
+  console.error('[Find] mail failed', out?.result, out?.failed);
+  return false;
+};
+
+/** 로그인 화면의 ID 찾기, PW 찾기. 맞는 계정이 없어도 같은 답을 보내 계정이 있는지 알 수 없게 함 */
+async function findAccount(b: Row, gasUrl: string, ip: string): Promise<ApiResult> {
+  if (b.op === 'reset') {
+    const t = openTicket(b.ticket), code = str(b.code).toUpperCase().replace(/[^A-Z0-9]/g, ''), pin = String(b.pin ?? '');
+    if (!t) return deny(400, '시간이 지났습니다. 확인 코드를 다시 받아 주세요.', 'late');
+    const key = `find-code:${t.i.toLowerCase()}`;
+    if (recent(key).length >= 8) return deny(429, '코드를 여러 번 틀려 잠시 막았습니다. 15분 뒤 다시 시도하세요.');
+    if (!/^[A-Za-z0-9!@#$%^&*_.-]{4,40}$/.test(pin)) return deny(400, '새 비밀번호(PIN)는 4자리 이상으로, 띄어쓰기 없이 영문·숫자·기호로 정하세요.');
+    if (!same(mac(`staff-code:${t.i}:${code}`), t.c)) { addFail(key); return deny(400, '확인 코드가 맞지 않습니다. 메일을 다시 확인해 주세요.', 'code'); }
+    const users = await readUsers(gasUrl);
+    if (!users) return deny(502, '구글시트를 읽지 못했습니다.');
+    const user = users.find((u) => idOf(u) === t.i);
+    if (!user || !ACTIVE.includes(statusOf(user)) || !same(pinMark(user), t.p)) return deny(400, '이미 쓴 코드입니다. 확인 코드를 다시 받아 주세요.', 'late');
+    if (same(pinOf(user), pin)) return deny(400, '지금 쓰는 비밀번호와 다르게 정하세요.');
+    // 0으로 시작하는 번호나 날짜처럼 보이는 글자를 시트가 바꾸지 않도록 글자로 저장
+    const data = { [user['아이디'] !== undefined ? '아이디' : 'id']: user['아이디'] ?? user.id, [user['PIN'] !== undefined ? 'PIN' : 'pin']: /^[1-9]\d{0,14}$/.test(pin) ? pin : `'${pin}` };
+    const out = await callSheet(gasUrl, { action: 'update', sheetName: 'User_Master', sheet: 'User_Master', data, payload: data });
+    const saved = out && out.result !== 'error' && !out.error ? (await readUsers(gasUrl))?.find((u) => idOf(u) === t.i) : null;
+    if (!saved || !same(pinOf(saved), pin)) return deny(502, '새 비밀번호를 저장하지 못했습니다. 관리자에게 문의하세요.');
+    fails.delete(`id:${t.i.toLowerCase()}`);
+    return { status: 200, body: { result: 'success' } };
+  }
+
+  const email = str(b.email).toLowerCase(), byId = b.op === 'findPw', word = str(byId ? b.id : b.name);
+  if (!word || word.length > 60 || !MAIL.test(email)) return deny(400, byId ? '아이디와 이메일을 확인하세요.' : '성명과 이메일을 확인하세요.');
+  const keys = [`find:${email}`, `find-ip:${ip}`];
+  if (recent(keys[0]).length >= 3 || recent(keys[1]).length >= 10 || recent('forgot:all').length >= 30) return deny(429, '메일을 여러 번 요청했습니다. 15분 뒤 다시 시도하세요.');
+  const users = await readUsers(gasUrl);
+  if (!users) return deny(502, '구글시트를 읽지 못했습니다.');
+  [...keys, 'forgot:all'].forEach(addFail);
+  const found = users.filter((u) => mailOf(u) === email && ACTIVE.includes(statusOf(u)) && (byId ? idOf(u).toLowerCase() === word.toLowerCase() : nameOf(u).replace(/\s/g, '') === word.replace(/\s/g, '')));
+
+  if (!byId) {
+    if (found.length && !(await sendMail(gasUrl, found[0], '[Super j Worship ERP] 아이디 안내', `{{name}}님, 안녕하세요.\n\nERP에 등록된 아이디입니다.\n\n${found.map(idOf).join('\n')}\n\n요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.\n\nSuper j Worship ERP`))) return deny(502, '메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.');
+    return { status: 200, body: { result: 'success' } };
+  }
+  const user = found[0], id = user ? idOf(user) : word;
+  const code = Array.from(randomBytes(8), (x) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join('');
+  if (user && !(await sendMail(gasUrl, user, '[Super j Worship ERP] 비밀번호 확인 코드', `{{name}}님, 안녕하세요.\n\nERP 비밀번호(PIN)를 새로 정할 때 쓰는 확인 코드입니다.\n\n${code}\n\n30분 안에 로그인 화면에 적어 주세요. 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.\n\nSuper j Worship ERP`))) return deny(502, '메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.');
+  return { status: 200, body: { result: 'success', ticket: packTicket({ i: id, p: user ? pinMark(user) : '-', c: mac(`staff-code:${id}:${code}`), e: Date.now() + 30 * 60e3 }) } };
+}
+
+/** /api/session : 로그인, 출입증 갱신, 직원 가입 신청, ID·PW 찾기 */
 export async function handleSession(b: Row, ctx: Ctx, notifySignup: (b: Row) => Promise<unknown>): Promise<ApiResult> {
   const ip = ipOf(ctx.headers);
 
@@ -120,6 +181,11 @@ export async function handleSession(b: Row, ctx: Ctx, notifySignup: (b: Row) => 
     const user = users.find((u) => idOf(u) === s.u);
     if (!user || !ACTIVE.includes(statusOf(user)) || !same(pinMark(user), s.p)) return deny(401, '다시 로그인해 주세요.', 'expired');
     return { status: 200, body: { result: 'success', token: issue(user) } };
+  }
+
+  if (b.op === 'findId' || b.op === 'findPw' || b.op === 'reset') {
+    try { return await findAccount(b, ctx.gasUrl, ip); }
+    catch (e) { console.error('[Find] failed', (e as Error).name); return deny(502, '잠시 연결이 되지 않습니다. 조금 뒤 다시 시도하세요.'); }
   }
 
   if (b.op === 'signup') {

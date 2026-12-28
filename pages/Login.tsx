@@ -25,12 +25,10 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
   const [findEmail, setFindEmail] = useState('');
   const [findId, setFindId] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
-  const [generatedCode, setGeneratedCode] = useState('');
-  const [isCodeSent, setIsCodeSent] = useState(false);
-  const [isVerified, setIsVerified] = useState(false);
+  const [ticket, setTicket] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [foundUserId, setFoundUserId] = useState('');
-  const [findStep, setFindStep] = useState(1); // 1: Input, 2: Verify, 3: Result/Reset
+  const [newPinAgain, setNewPinAgain] = useState('');
+  const [findStep, setFindStep] = useState(1); // 1: 정보 입력, 2: 코드와 새 비밀번호, 3: 완료
   
   // Signup States
   const [signupForm, setSignupForm] = useState({
@@ -62,11 +60,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
     setFindEmail('');
     setFindId('');
     setVerificationCode('');
-    setGeneratedCode('');
-    setIsCodeSent(false);
-    setIsVerified(false);
+    setTicket('');
     setNewPin('');
-    setFoundUserId('');
+    setNewPinAgain('');
     setFindStep(1);
     setError('');
     setSignupForm({
@@ -196,25 +192,34 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
     }
   };
 
-  const handleSendCode = async () => {
+  const openMode = (next: Mode) => { resetFindStates(); setMode(next); };
+
+  /** ID 찾기: 메일로 아이디를 보냄 / PW 찾기: 메일로 확인 코드를 보냄 */
+  const handleFind = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setLoading(true);
     setError('');
-    // Mock code send
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedCode(code);
-    setIsCodeSent(true);
-    setFindStep(2);
-    alert(`인증번호가 발송되었습니다. (데모: ${code})`);
+    try {
+      const out = await callSession(mode === 'findId'
+        ? { op: 'findId', name: findName.trim(), email: findEmail.trim() }
+        : { op: 'findPw', id: findId.trim(), email: findEmail.trim() });
+      if (out.ok) { setTicket(out.ticket || ''); setVerificationCode(''); setFindStep(mode === 'findId' ? 3 : 2); }
+      else setError(out.message || '요청하지 못했습니다. 잠시 뒤 다시 시도하세요.');
+    } catch { setError('서버 연결 실패. 인터넷 연결을 확인하고 다시 시도하세요.'); }
     setLoading(false);
   };
 
-  const handleVerifyCode = () => {
-    if (verificationCode === generatedCode) {
-      setIsVerified(true);
-      setFindStep(3);
-    } else {
-      setError('인증번호가 일치하지 않습니다.');
-    }
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPin !== newPinAgain) { setError('새 비밀번호가 서로 다릅니다.'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const out = await callSession({ op: 'reset', ticket, code: verificationCode, pin: newPin });
+      if (out.ok) setFindStep(3);
+      else setError(out.message || '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.');
+    } catch { setError('서버 연결 실패. 인터넷 연결을 확인하고 다시 시도하세요.'); }
+    setLoading(false);
   };
 
   return (
@@ -232,7 +237,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
             </div>
             
             <h1 className="text-3xl font-black text-slate-900 mb-2">
-              {mode === 'login' ? '환영합니다' : mode === 'signup' ? '계정 생성' : '계정 찾기'}
+              {mode === 'login' ? '환영합니다' : mode === 'signup' ? '계정 생성' : mode === 'findId' ? 'ID 찾기' : 'PW 찾기'}
             </h1>
             <p className="text-slate-500 font-medium text-sm">
                 {mode === 'login' ? '시스템 접속을 위해 정보를 입력하세요.' : '필요한 정보를 정확히 입력해주세요.'}
@@ -273,8 +278,8 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
 
               <div className="flex items-center justify-end py-1">
                 <div className="flex gap-4">
-                    <button type="button" onClick={() => setMode('findId')} className="text-xs font-bold text-slate-400 hover:text-slate-600">ID 찾기</button>
-                    <button type="button" onClick={() => setMode('findPw')} className="text-xs font-bold text-slate-400 hover:text-slate-600">PW 찾기</button>
+                    <button type="button" onClick={() => openMode('findId')} className="text-xs font-bold text-slate-400 hover:text-slate-600">ID 찾기</button>
+                    <button type="button" onClick={() => openMode('findPw')} className="text-xs font-bold text-slate-400 hover:text-slate-600">PW 찾기</button>
                 </div>
               </div>
 
@@ -346,29 +351,39 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
             </div>
           ) : (
             <div className="space-y-4">
-                <button onClick={() => setMode('login')} className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-slate-600 mb-2">
+                <button type="button" onClick={() => openMode('login')} className="flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-slate-700 mb-2">
                     <ArrowLeft size={14} /> 돌아가기
                 </button>
-                <div className="space-y-4">
-                    {findStep === 1 ? (
-                        <div className="space-y-3">
-                            <input type="text" placeholder="성명" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-xs" value={findName} onChange={e => setFindName(e.target.value)} />
-                            <input type="email" placeholder="이메일" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-xs" value={findEmail} onChange={e => setFindEmail(e.target.value)} />
-                            <button onClick={handleSendCode} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-sm">인증번호 발송</button>
+                {findStep === 1 ? (
+                    <form onSubmit={handleFind} className="space-y-3">
+                        <p className="text-sm text-slate-600 leading-relaxed">{mode === 'findId' ? '계정에 등록된 이메일로 아이디를 보내 드립니다.' : '계정에 등록된 이메일로 확인 코드를 보내 드립니다.'}</p>
+                        {mode === 'findId'
+                            ? <label className="block text-xs font-bold text-slate-700">성명<input type="text" autoComplete="name" required value={findName} onChange={e => setFindName(e.target.value)} className="mt-1.5 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></label>
+                            : <label className="block text-xs font-bold text-slate-700">아이디 (ID)<input type="text" autoComplete="username" autoCapitalize="none" required value={findId} onChange={e => setFindId(e.target.value)} className="mt-1.5 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></label>}
+                        <label className="block text-xs font-bold text-slate-700">이메일<input type="email" autoComplete="email" required value={findEmail} onChange={e => setFindEmail(e.target.value)} className="mt-1.5 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></label>
+                        {error && <p role="alert" className="text-xs font-bold text-rose-600">{error}</p>}
+                        <button type="submit" disabled={loading} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-sm hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2">{loading ? <><Loader2 className="animate-spin" size={18} /> 보내는 중</> : mode === 'findId' ? '아이디 메일로 받기' : '확인 코드 받기'}</button>
+                    </form>
+                ) : findStep === 2 ? (
+                    <form onSubmit={handleReset} className="space-y-3">
+                        <p className="text-sm text-slate-600 leading-relaxed">입력하신 아이디와 이메일이 맞으면 <b>{findEmail.trim()}</b>로 코드가 갑니다. 1~2분 안에 오지 않으면 스팸함을 보시고, 그래도 없으면 관리자에게 등록된 이메일을 확인해 주세요.</p>
+                        <label className="block text-xs font-bold text-slate-700">확인 코드 8자리<input type="text" autoComplete="one-time-code" autoCapitalize="characters" required maxLength={12} value={verificationCode} onChange={e => setVerificationCode(e.target.value.toUpperCase())} className="mt-1.5 w-full tracking-widest px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></label>
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="block text-xs font-bold text-slate-700">새 비밀번호 (PIN)<input type="password" autoComplete="new-password" required minLength={4} maxLength={40} value={newPin} onChange={e => setNewPin(e.target.value)} className="mt-1.5 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></label>
+                            <label className="block text-xs font-bold text-slate-700">한 번 더<input type="password" autoComplete="new-password" required minLength={4} maxLength={40} value={newPinAgain} onChange={e => setNewPinAgain(e.target.value)} className="mt-1.5 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></label>
                         </div>
-                    ) : findStep === 2 ? (
-                        <div className="space-y-3">
-                            <input type="text" placeholder="인증번호 6자리" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl font-bold text-center tracking-widest" value={verificationCode} onChange={e => setVerificationCode(e.target.value)} />
-                            <button onClick={handleVerifyCode} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-sm">인증 확인</button>
-                        </div>
-                    ) : (
-                        <div className="text-center py-6">
-                            <Check className="mx-auto text-emerald-500 mb-2" size={32} />
-                            <p className="text-sm font-bold text-slate-700">인증이 완료되었습니다.</p>
-                            <button onClick={() => setMode('login')} className="mt-4 text-blue-600 font-bold hover:underline">로그인으로 돌아가기</button>
-                        </div>
-                    )}
-                </div>
+                        {error && <p role="alert" className="text-xs font-bold text-rose-600">{error}</p>}
+                        <button type="submit" disabled={loading} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-sm hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2">{loading ? <Loader2 className="animate-spin" size={18} /> : '새 비밀번호 저장'}</button>
+                        <button type="button" disabled={loading} onClick={() => handleFind()} className="w-full text-xs font-bold text-slate-500 hover:text-slate-700">코드 다시 받기</button>
+                    </form>
+                ) : (
+                    <div className="py-4">
+                        <Check className="text-emerald-600 mb-3" size={32} />
+                        <p className="text-base font-bold text-slate-800 mb-1">{mode === 'findId' ? '메일을 확인해 주세요.' : '새 비밀번호를 저장했습니다.'}</p>
+                        <p className="text-sm text-slate-600 leading-relaxed">{mode === 'findId' ? '입력하신 성명과 이메일이 맞으면 아이디를 보내 드렸습니다. 1~2분 안에 오지 않으면 스팸함을 보시고, 그래도 없으면 관리자에게 등록된 이메일을 확인해 주세요.' : '새 비밀번호로 로그인해 주세요.'}</p>
+                        <button type="button" onClick={() => openMode('login')} className="mt-5 text-blue-600 font-bold hover:underline">로그인하기</button>
+                    </div>
+                )}
             </div>
           )}
 
