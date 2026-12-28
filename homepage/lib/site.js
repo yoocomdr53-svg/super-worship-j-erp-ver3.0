@@ -36,16 +36,16 @@ export function toSite(saved) {
   return site;
 }
 
-let last = null, at = 0;
+let last = null, news = null, at = 0;
 export async function readSite(timeout = 9000) {
-  if (last && Date.now() - at < 30e3) return { site: last, fresh: true };
+  if (last && Date.now() - at < 30e3) return { site: last, notices: news, fresh: true };
   try {
     const data = await (await fetch(`${ERP_URL}/api/homepage`, { signal: AbortSignal.timeout(timeout) })).json();
     if (data?.result !== 'success') throw new Error('no settings');
-    last = toSite(data.site); at = Date.now();
-    return { site: last, fresh: true };
+    last = toSite(data.site); news = Array.isArray(data.notices) ? data.notices : []; at = Date.now();
+    return { site: last, notices: news, fresh: true };
   } catch (e) {
     console.error('[site] settings read failed', e?.message);
-    return { site: last || toSite({}), fresh: false };
+    return { site: last || toSite({}), notices: news, fresh: false };
   }
 }

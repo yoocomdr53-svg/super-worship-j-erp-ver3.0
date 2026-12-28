@@ -17,14 +17,14 @@ const ACTIVE = ['활성', 'Active', '정상'];
 const PIN_KEYS = ['PIN', '접속PIN', '비밀번호', 'pin', 'password'];
 const ACTIONS = ['create', 'add', 'update', 'delete', 'overwrite', 'create_sheet'];
 
-const deny = (status: number, message: string, code = ''): ApiResult => ({ status, body: { result: 'error', message, code } });
-const str = (v: unknown) => String(v ?? '').trim();
+export const deny = (status: number, message: string, code = ''): ApiResult => ({ status, body: { result: 'error', message, code } });
+export const str = (v: unknown) => String(v ?? '').trim();
 const idOf = (u: Row) => str(u['아이디'] || u.id);
 const pinOf = (u: Row) => str(u['PIN'] || u.pin);
 const roleOf = (u: Row) => str(u['권한레벨'] || u.role) || 'User';
 const statusOf = (u: Row) => str(u['상태'] || u.status) || '비활성';
 const isAdmin = (r: string) => r === 'SuperAdmin' || r === 'Admin';
-const same = (a: string, b: string) => {
+export const same = (a: string, b: string) => {
   const x = createHash('sha256').update(a).digest(), y = createHash('sha256').update(b).digest();
   return timingSafeEqual(x, y);
 };
@@ -37,7 +37,7 @@ const secret = (): string => {
   const base = process.env.SHEET_KEY || process.env.VITE_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || `before-lock:${process.env.VERCEL_PROJECT_ID || ''}`;
   return createHash('sha256').update(`erp-session:${base}`).digest('hex');
 };
-const mac = (text: string) => createHmac('sha256', secret()).update(text).digest('base64url');
+export const mac = (text: string) => createHmac('sha256', secret()).update(text).digest('base64url');
 const pinMark = (u: Row) => mac(`pin:${idOf(u)}:${pinOf(u)}`).slice(0, 16);
 
 const issue = (u: Row): string => {
@@ -88,11 +88,11 @@ const readUsers = async (gasUrl: string): Promise<Row[] | null> => {
 
 /** 비밀번호를 여러 번 틀리면 15분 동안 막음 */
 const fails = new Map<string, number[]>();
-const recent = (key: string) => (fails.get(key) || []).filter((t) => Date.now() - t < 15 * 60e3);
-const addFail = (key: string) => { if (fails.size > 5000) fails.clear(); fails.set(key, [...recent(key), Date.now()]); };
+export const recent = (key: string) => (fails.get(key) || []).filter((t) => Date.now() - t < 15 * 60e3);
+export const addFail = (key: string) => { if (fails.size > 5000) fails.clear(); fails.set(key, [...recent(key), Date.now()]); };
 const ipOf = (h: Record<string, unknown> = {}) => str(h['x-real-ip'] || h['x-forwarded-for']).split(',')[0].trim() || 'local';
 
-const noFormula = (v: unknown, max = 100) => { const s = str(v).replace(/[\u0000-\u001f]/g, ' ').slice(0, max); return /^[=+\-@]/.test(s) ? `'${s}` : s; };
+export const noFormula = (v: unknown, max = 100) => { const s = str(v).replace(/[\u0000-\u001f]/g, ' ').slice(0, max); return /^[=+\-@]/.test(s) ? `'${s}` : s; };
 
 /** /api/session : 로그인, 출입증 갱신, 직원 가입 신청 */
 export async function handleSession(b: Row, ctx: Ctx, notifySignup: (b: Row) => Promise<unknown>): Promise<ApiResult> {
@@ -162,8 +162,10 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
     if (Array.isArray(b.sheets)) {
       const sheets = [...new Set(b.sheets.map(str))].filter((n) => n && n.length <= 60 && !n.includes(','));
       if (!sheets.length || sheets.length > 20) return deny(400, '시트 이름을 확인하세요.');
+      if (sheets.includes('Homepage_Members') && !isAdmin(s.r) && !(await hasMenu(ctx.gasUrl, s.u, 'settings'))) return deny(403, '관리자만 볼 수 있습니다.');
       const data = await callSheet(ctx.gasUrl, { sheets });
       if (!data || data.result === 'error' || data.status === 'error') return deny(502, str(data?.message) || '구글시트를 읽지 못했습니다.');
+      if (Array.isArray(data.Homepage_Members)) data.Homepage_Members = data.Homepage_Members.map(withoutPin);
       if (Array.isArray(data.User_Master) && !isAdmin(s.r)) data.User_Master = data.User_Master.map(withoutPin);
       return { status: 200, body: data };
     }
@@ -174,10 +176,16 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
     }
     const sheet = str(b.sheet), action = str(b.action);
     if (!ACTIONS.includes(action) || !sheet || sheet.length > 60) return deny(400, '요청 내용을 확인하세요.');
+    if (sheet === 'Homepage_Members') {
+      // ERP 에서는 이용 상태만 바꾸거나 삭제할 수 있음
+      const id = str(data['회원번호']);
+      if (!/^M-[0-9a-f]{12}$/.test(id) || !['update', 'delete'].includes(action)) return deny(400, '요청 내용을 확인하세요.');
+      if (action === 'update' && (!['활성', '정지'].includes(str(data['상태'])) || Object.keys(data).length !== 2)) return deny(400, '요청 내용을 확인하세요.');
+    }
     if (sheet === 'User_Master') {
       for (const k of PIN_KEYS) if (k in data && !str(data[k])) delete data[k]; // 빈 값으로 비밀번호를 지우지 않음
     }
-    const menu = ({ User_Master: 'accounts', Menu_Permissions: 'accounts', AdminCodes: 'settings', Homepage_Settings: 'settings' } as Record<string, string>)[sheet];
+    const menu = ({ User_Master: 'accounts', Menu_Permissions: 'accounts', AdminCodes: 'settings', Homepage_Settings: 'settings', Homepage_Members: 'settings' } as Record<string, string>)[sheet];
     if (menu && !isAdmin(s.r) && !(sheet === 'User_Master' && onlyOwnStatus(s, action, data))) {
       if (action === 'overwrite' && sheet === 'User_Master') return deny(403, '관리자만 할 수 있는 작업입니다.');
       if (!(await hasMenu(ctx.gasUrl, s.u, menu))) return deny(403, '관리자만 할 수 있는 작업입니다.');
@@ -190,35 +198,5 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
   } catch (e) {
     console.error('[Sheet] relay failed', (e as Error).name);
     return deny(502, '구글시트에 연결하지 못했습니다. 잠시 후 다시 시도하세요.');
-  }
-}
-
-/** /api/homepage : 새 홈페이지(homepage 폴더)가 쓰는 창구. 로그인 없이 되는 것은 설정 읽기와 새 신청 저장뿐 */
-const APPLY_KEYS = ['성명', '성별', '생년월일', '나이', '전화번호', '이메일', '우편번호', '자택주소', '교단', '교회', '교회주소', '수강과목', '수강명칭', '구분', '수강료', '등록일', '비고', '개인정보동의', '개인 정보 수집 및 이용 동의'];
-export async function handleHomepage(method: string, b: Row, gasUrl: string): Promise<ApiResult> {
-  try {
-    const data = await callSheet(gasUrl, { sheets: ['Homepage_Settings'] }, 20000);
-    if (!Array.isArray(data?.Homepage_Settings)) return deny(502, '설정을 읽지 못했습니다.');
-    const site: Record<string, unknown> = {};
-    for (const r of data.Homepage_Settings as Row[]) if (/^[a-zA-Z]{2,20}$/.test(str(r['키']))) site[str(r['키'])] = r['값'];
-    const off = (k: string) => ['0', 'false', 'off'].includes(str(site[k]).toLowerCase());
-    if (method === 'GET') {
-      if (off('repOpen')) delete site.rep;
-      if (off('phoneOpen') && str(site.email)) delete site.phone; // 공개하지 않기로 한 번호는 밖으로 내보내지 않음
-      return { status: 200, body: { result: 'success', site } };
-    }
-    if (method !== 'POST') return deny(405, 'Method not allowed');
-    if (off('open') || off('apply')) return deny(403, '지금은 수강 신청을 받지 않습니다.', 'closed');
-    const id = str(b.id), row: Row = b.row && typeof b.row === 'object' ? b.row : {};
-    if (!/^WEB-\d{6}-[0-9a-f]{8}$/.test(id) || !str(row['성명'])) return deny(400, '신청 내용을 확인해 주세요.');
-    const clean: Row = { '수강생번호': id };
-    for (const k of APPLY_KEYS) if (k in row) clean[k] = typeof row[k] === 'number' ? row[k] : noFormula(str(row[k]).replace(/^'/, ''), 300);
-    // 같은 신청을 다시 보내면 수강생번호가 같아 한 줄로 저장됨
-    const out = await callSheet(gasUrl, { action: 'update', sheetName: 'Students', sheet: 'Students', data: { ...clean, '상태': '미등록', '등록상태': '미등록' } });
-    if (out?.result !== 'success') return deny(502, '저장하지 못했습니다.');
-    return { status: 200, body: { result: 'success' } };
-  } catch (e) {
-    console.error('[Homepage] failed', (e as Error).name);
-    return deny(502, '구글시트에 연결하지 못했습니다.');
   }
 }

@@ -4,6 +4,7 @@
  * 환경변수(선택): ERP_URL
  */
 import { ERP_URL } from '../lib/site.js';
+import { readBody, sameSite, token, tooMany } from '../lib/http.js';
 const FEES = ['150,000원', '100,000원', '120,000원', '200,000원'];
 const COURSES = ['찬양사역', '방송', '영상', '찬양춤', '수퍼북아카데미'];
 
@@ -48,29 +49,19 @@ export function toRow(b) {
   } };
 }
 
-const hits = new Map();
-const tooMany = (ip) => {
-  const now = Date.now(), list = (hits.get(ip) || []).filter((t) => now - t < 10 * 60e3);
-  list.push(now); hits.set(ip, list);
-  if (hits.size > 5000) hits.clear();
-  return list.length > 8;
-};
-
 export default async function handler(req, res) {
   const end = (status, body) => { res.setHeader('Cache-Control', 'no-store'); res.status(status).json(body); };
   if (req.method !== 'POST') return end(405, { success: false });
-  const origin = req.headers.origin;
-  if (origin) { let host = ''; try { host = new URL(origin).host; } catch { /* 잘못된 주소 */ } if (host !== req.headers.host) return end(403, { success: false }); }
-  let b = req.body;
-  if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = null; } }
-  if (!b || typeof b !== 'object') return end(400, { success: false });
+  if (!sameSite(req)) return end(403, { success: false });
+  const b = readBody(req);
+  if (!b) return end(400, { success: false });
   if (b.website) return end(200, { success: true }); // 자동 입력 프로그램
   const { row, error } = toRow(b);
   if (error) return end(400, { success: false, message: error });
-  if (tooMany(String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())) return end(429, { success: false, message: '신청이 너무 자주 들어왔습니다. 10분 뒤 다시 눌러 주세요.' });
+  if (tooMany(req, 'apply:', 8)) return end(429, { success: false, message: '신청이 너무 자주 들어왔습니다. 10분 뒤 다시 눌러 주세요.' });
   try {
     // 같은 신청을 다시 보내도 수강생번호가 같아 한 줄로 저장됨
-    const r = await fetch(`${ERP_URL}/api/homepage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: row['수강생번호'], row }), signal: AbortSignal.timeout(50000) });
+    const r = await fetch(`${ERP_URL}/api/homepage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'apply', id: row['수강생번호'], row, token: token(req) }), signal: AbortSignal.timeout(50000) });
     const out = await r.json();
     if (r.status === 403) return end(403, { success: false, message: out.message });
     if (out?.result !== 'success') throw new Error('sheet rejected');

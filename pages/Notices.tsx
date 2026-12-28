@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { io } from '../socketClient';
 import { 
-  MessageSquare, Plus, Search, Edit2, Trash2, X, RefreshCw, AlertCircle, Save, CheckCircle2, Megaphone, Eye, EyeOff
+  MessageSquare, Plus, Search, Edit2, Trash2, X, RefreshCw, AlertCircle, Save, CheckCircle2, Megaphone, Eye, EyeOff, Globe
 } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { Notice, User } from '../types';
@@ -28,7 +28,8 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
     content: '',
     category: '일반',
     status: '공개',
-    mustRead: false
+    mustRead: false,
+    homepage: false
   });
 
   const fetchData = async (force = false) => {
@@ -38,6 +39,8 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
         const result = await sheetService.fetchTable<any>('Notices', force);
         if (result && Array.isArray(result)) {
           const formatted: Notice[] = result.map((n: any) => ({
+            idKey: ['ID', 'id', '아이디', '번호'].find(k => n[k]) || 'ID',
+            homepage: String(n['홈페이지'] ?? '').toUpperCase() === 'TRUE',
             id: String(n.ID || n.id || n['아이디'] || n['번호'] || ''),
             title: String(n['제목'] || n.Title || n.title || ''),
             content: String(n['내용'] || n.Content || n.content || ''),
@@ -75,7 +78,8 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
         content: '',
         category: '일반',
         status: '공개',
-        mustRead: false
+        mustRead: false,
+        homepage: false
       });
       setEditingId(null);
     }
@@ -103,20 +107,24 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
             '카테고리': formData.category,
             '상태': formData.status,
             '필독': formData.mustRead ? 'TRUE' : 'FALSE',
+            '홈페이지': formData.homepage ? 'TRUE' : 'FALSE',
             '내용': formData.content
         };
 
         if (editingId) {
-            await sheetService.sendAction('Notices', 'update', { rowData: { id: editingId, ...rowData }});
+            // 번호 칸이 맨 앞에 있어야 그 공지를 찾아 고칩니다
+            const ok = await sheetService.sendAction('Notices', 'update', { [formData.idKey || 'ID']: editingId, ...rowData });
+            if (!ok) throw new Error('update failed');
         } else {
             const newId = `NOTICE-${Date.now()}`;
             const today = new Date().toISOString().split('T')[0];
-            await sheetService.sendAction('Notices', 'add', {
+            const added = await sheetService.sendAction('Notices', 'add', {
                 'ID': newId,
                 '작성일': today,
                 '작성자': user.name || user.email.split('@')[0],
                 ...rowData
             });
+            if (!added) throw new Error('add failed');
             
             try {
                 const socket = io();
@@ -139,11 +147,11 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
     }
   };
 
-  const handleDelete = async (id: string, title: string) => {
+  const handleDelete = async (id: string, title: string, idKey = 'ID') => {
      if (window.confirm(`'${title}' 공지사항을 삭제하시겠습니까?`)) {
         setLoading(true);
         try {
-            await sheetService.sendAction('Notices', 'delete', { "ID": id, "아이디": id, "id": id, "번호": id });
+            await sheetService.sendAction('Notices', 'delete', { [idKey]: id });
             await fetchData(true);
         } catch (e) {
              console.error("Deletion failed:", e);
@@ -258,6 +266,9 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
             <div key={notice.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
               <div className="flex justify-between items-start mb-3">
                  <div className="flex items-center gap-2 flex-wrap">
+                    {notice.homepage && notice.status !== '비공개' && (
+                       <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1"><Globe size={12} /> 홈페이지</span>
+                    )}
                     {notice.mustRead && (
                        <span className="bg-rose-100 text-rose-700 text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1">
                           <AlertCircle size={12} /> 필독
@@ -286,7 +297,7 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
                        <button onClick={() => openForm(notice)} className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
                            <Edit2 size={16} />
                        </button>
-                       <button onClick={() => handleDelete(notice.id, notice.title)} className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                       <button onClick={() => handleDelete(notice.id, notice.title, notice.idKey)} className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
                            <Trash2 size={16} />
                        </button>
                    </div>
@@ -383,6 +394,18 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
                          />
                          <label htmlFor="mustRead" className="text-sm font-bold text-rose-700 cursor-pointer flex items-center gap-1.5">
                              <AlertCircle size={14} /> 목록 최상단에 필독으로 고정
+                         </label>
+                     </div>
+                     <div className="flex items-center gap-2 p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
+                         <input 
+                             type="checkbox" 
+                             id="homepage"
+                             checked={formData.homepage || false}
+                             onChange={(e) => setFormData({...formData, homepage: e.target.checked})}
+                             className="w-4 h-4 text-blue-600 rounded border-blue-300 focus:ring-blue-500"
+                         />
+                         <label htmlFor="homepage" className="text-sm font-bold text-blue-700 cursor-pointer flex items-center gap-1.5">
+                             <Globe size={16} /> 홈페이지에도 보이기 (누구나 볼 수 있습니다)
                          </label>
                      </div>
 

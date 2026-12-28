@@ -5,6 +5,8 @@
   "outputDirectory": "public",
   "functions": {
     "api/apply.js": { "maxDuration": 60 },
+    "api/member.js": { "maxDuration": 60 },
+    "api/notices.js": { "maxDuration": 30 },
     "api/page.js": { "maxDuration": 30 }
   },
   "rewrites": [{ "source": "/", "destination": "/api/page" }],

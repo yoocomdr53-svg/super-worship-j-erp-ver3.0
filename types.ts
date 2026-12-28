@@ -303,5 +303,7 @@ export interface Notice {
   date: string;
   status: '공개' | '비공개' | '중요';
   category: string;
+  homepage?: boolean; // 홈페이지에도 보이기
+  idKey?: string; // 시트에서 번호가 적힌 칸
   mustRead: boolean;
 }
