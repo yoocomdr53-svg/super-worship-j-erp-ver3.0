@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { authFetch } from '../sheetService';
 
-type Info = { ready?: boolean; wrong?: boolean; bot?: string; name?: string; current?: string; chats?: { id: string; name: string; group: boolean }[] };
+type Info = { ready?: boolean; wrong?: 'shape' | 'refused'; bot?: string; name?: string; current?: string; chats?: { id: string; name: string; group: boolean }[] };
 
 /** 텔레그램 알림을 받을 대화방 고르기. 봇 토큰은 서버(Vercel)에만 있음 */
 const TelegramSettings: React.FC = () => {
@@ -32,7 +32,7 @@ const TelegramSettings: React.FC = () => {
       <h2 className="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2"><Send size={20} className="text-blue-500" /> 텔레그램 알림</h2>
       {!info ? <p className="text-sm text-slate-500">연결 상태를 확인하는 중입니다.</p>
         : info.ready === false ? <p className="text-sm text-slate-600 leading-relaxed">아직 봇이 연결되지 않았습니다. Vercel에 TELEGRAM_BOT_TOKEN을 넣고 다시 배포해 주세요.</p>
-        : info.wrong ? <p className="text-sm text-rose-600 font-bold">봇 토큰이 맞지 않습니다. Vercel의 TELEGRAM_BOT_TOKEN을 확인해 주세요.</p>
+        : info.wrong ? <p className="text-sm text-rose-600 font-bold">{info.wrong === 'shape' ? 'Vercel에 저장한 값이 봇 토큰 모양이 아닙니다. 토큰은 123456789:AAH… 처럼 숫자, 콜론(:), 긴 영문 순서입니다.' : '토큰 모양은 맞지만 텔레그램이 거절했습니다. 새로 발급하면서 예전 토큰이 되었거나 일부가 빠졌을 수 있습니다. @BotFather에서 다시 복사해 주세요.'}</p>
         : info.bot && <>
           <p className="text-sm text-slate-600 leading-relaxed mb-4">텔레그램에서 <a href={`https://t.me/${info.bot}`} target="_blank" rel="noopener noreferrer" className="font-bold text-blue-600 underline">{info.name} (@{info.bot})</a>을 열고 아무 말이나 보낸 뒤, 아래에서 알림을 받을 대화방을 고르세요.</p>
           {info.chats?.length ? <div className="grid gap-2">{info.chats.map(c => (

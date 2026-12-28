@@ -24,7 +24,9 @@ const escapeHtml = (text: unknown): string => {
 
 const nowKst = () => new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
-const botToken = () => (process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
+const rawToken = () => (process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
+/** 안내 문장이나 따옴표가 함께 붙여넣어져도 토큰(숫자:영문숫자) 부분만 사용 */
+const botToken = () => (/\d{6,}:[A-Za-z0-9_-]{30,}/.exec(rawToken().replace(/[\s\u200b-\u200d\ufeff]+/g, '')) || [])[0] || '';
 const SYSTEM_SHEET = 'System_Settings';
 let chat = { id: '', at: 0 };
 /** 알림 받을 대화방: 환경변수가 없으면 ERP [설정 → 시스템 설정]에서 고른 방 */
@@ -40,11 +42,11 @@ async function chatOf(): Promise<string> {
 /** 관리자 화면의 텔레그램 연결: 봇에게 말을 건 대화방 목록 보기, 고르기 */
 async function telegramSetup(b: any, gasUrl: string): Promise<ApiResult> {
   const token = botToken();
-  if (!token) return { status: 200, body: { result: 'success', ready: false } };
+  if (!token) return { status: 200, body: { result: 'success', ready: false, ...(rawToken() ? { ready: true, wrong: 'shape' } : {}) } };
   const bot = async (path: string) => (await fetch(`https://api.telegram.org/bot${token}/${path}`, { signal: AbortSignal.timeout(15000) })).json() as Promise<any>;
   try {
     const me = await bot('getMe');
-    if (!me?.ok) return { status: 200, body: { result: 'success', ready: true, wrong: true } };
+    if (!me?.ok) return { status: 200, body: { result: 'success', ready: true, wrong: 'refused' } };
     const up = await bot('getUpdates?limit=100');
     const found = new Map<string, { id: string; name: string; group: boolean }>();
     for (const u of up?.result || []) {
