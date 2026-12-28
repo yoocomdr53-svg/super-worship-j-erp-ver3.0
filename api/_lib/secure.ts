@@ -182,7 +182,11 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
       if (action === 'overwrite' && sheet === 'User_Master') return deny(403, '관리자만 할 수 있는 작업입니다.');
       if (!(await hasMenu(ctx.gasUrl, s.u, menu))) return deny(403, '관리자만 할 수 있는 작업입니다.');
     }
-    return { status: 200, body: await callSheet(ctx.gasUrl, { action, sheetName: sheet, sheet, data, payload: data }) };
+    const send = (act: string) => callSheet(ctx.gasUrl, { action: act, sheetName: sheet, sheet, data, payload: data });
+    let out = await send(action);
+    // 시트가 아직 없으면 고치기 대신 새로 만들어 저장 (새 시트 코드는 '고치기'로는 시트를 만들지 않음)
+    if (action === 'update' && out?.result === 'not_found') out = await send('create');
+    return { status: 200, body: out };
   } catch (e) {
     console.error('[Sheet] relay failed', (e as Error).name);
     return deny(502, '구글시트에 연결하지 못했습니다. 잠시 후 다시 시도하세요.');
