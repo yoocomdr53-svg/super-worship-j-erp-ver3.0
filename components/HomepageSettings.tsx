@@ -30,8 +30,12 @@ const FIELDS = [
   { key: 'start', label: '개인정보처리방침 시행일', required: true, hint: '예: 2026년 12월 28일' },
   { key: 'keep', label: '신청 정보 보관 기간', required: true, hint: "'수강을 마친 뒤 ○○까지 보관'으로 나옵니다. 예: 1년" },
   { key: 'pay', label: '수강료 납부 방법', required: true, hint: '예: ○○은행 000-000-000000 홍길동' },
-  { key: 'refund', label: '환불 기준', required: true, wide: true },
+  { key: 'refund', label: '환불 기준', required: true, wide: true, hint: '120자까지 적을 수 있습니다. 예: 개강 전 전액 환불, 개강 후에는 남은 수업만큼 환불' },
 ];
+
+/** 처음 넣어 둔 임시 문구 그대로이거나 비어 있어서 관리자가 채워야 하는 칸 */
+const TODO = ['rep', 'pay', 'refund'];
+const isTodo = (form: Record<string, string>, key: string) => TODO.includes(key) && (!form[key].trim() || form[key].trim() === DEFAULTS[key]);
 
 /** 홈페이지에서 가입한 회원. 비밀번호는 서버가 보내지 않음 */
 const Members: React.FC = () => {
@@ -161,12 +165,13 @@ const HomepageSettings: React.FC = () => {
 
       <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
         <h2 className="text-lg font-bold text-slate-800 mb-1">홈페이지에 보이는 정보</h2>
-        <p className="text-sm text-slate-500 mb-5">수강 신청서와 개인정보처리방침에 그대로 나옵니다.</p>
+        <p className="text-sm text-slate-500 mb-5">수강 신청서와 개인정보처리방침에 그대로 나옵니다. 고친 뒤 아래 [저장]을 누르세요.</p>
+        {FIELDS.some(f => isTodo(form, f.key)) && <p className="flex items-start gap-2 mb-5 px-4 py-3 bg-amber-50 rounded-xl text-sm font-bold text-amber-800"><AlertCircle size={18} className="shrink-0 mt-0.5" /> 채워야 할 칸: {FIELDS.filter(f => isTodo(form, f.key)).map(f => f.label).join(', ')}</p>}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {FIELDS.map(f => (
             <div key={f.key} className={f.wide ? 'md:col-span-2' : ''}>
-              <label htmlFor={`hp-in-${f.key}`} className="block text-sm font-bold text-slate-700 mb-1.5">{f.label}{f.required && <span className="text-rose-500"> *</span>}</label>
-              <input id={`hp-in-${f.key}`} type={f.type || 'text'} maxLength={120} value={form[f.key]} onChange={e => set(f.key, e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500" />
+              <label htmlFor={`hp-in-${f.key}`} className="block text-sm font-bold text-slate-700 mb-1.5">{f.label}{f.required && <span className="text-rose-500"> *</span>}{isTodo(form, f.key) && <span className="ml-2 text-xs text-amber-700">아직 안 채움</span>}</label>
+              <input id={`hp-in-${f.key}`} type={f.type || 'text'} maxLength={120} value={form[f.key]} onChange={e => set(f.key, e.target.value)} className={`w-full px-4 py-3 border ${isTodo(form, f.key) ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'} rounded-xl font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500`} />
               {f.hint && <p className="text-xs text-slate-500 mt-1.5">{f.hint}</p>}
             </div>
           ))}
