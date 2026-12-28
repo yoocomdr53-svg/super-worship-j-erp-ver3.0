@@ -1,8 +1,8 @@
 /**
- * 홈페이지 설정값. ERP 의 [설정 → 홈페이지] 에서 저장한 구글시트 'Homepage_Settings' 를 읽음.
- * 시트를 읽지 못하면 마지막으로 읽은 값, 그것도 없으면 아래 기본값을 씀.
+ * 홈페이지 설정값. ERP 의 [설정 → 홈페이지] 에서 저장한 값을 ERP 서버에서 읽음.
+ * ERP 를 읽지 못하면 마지막으로 읽은 값, 그것도 없으면 아래 기본값을 씀.
  */
-export const GAS_URL = process.env.GAS_URL || 'https://script.google.com/macros/s/AKfycbym7e2ne4n1cBLlf5kM4SozWqa689pU1Vq6eQBfcGQV_xkwhlpQE4v_kfOFHjdF-pWm/exec';
+export const ERP_URL = process.env.ERP_URL || 'https://super-worship-j-erp-ver3-0.vercel.app';
 export const DEFAULTS = {
   open: '1', apply: '1', search: '1', phoneOpen: '1', repOpen: '1',
   org: 'Super J Worship', rep: '', officer: '유원희', phone: '010-8905-6235', email: '',
@@ -19,12 +19,10 @@ const date = (v) => {
   return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : clean(s, 30);
 };
 
-export function toSite(rows) {
+export function toSite(saved) {
   const site = { ...DEFAULTS };
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const k = String(row['키'] ?? '').trim();
-    if (!(k in DEFAULTS)) continue;
-    const raw = row['값'];
+  for (const [k, raw] of Object.entries(saved || {})) {
+    if (!Object.hasOwn(DEFAULTS, k)) continue;
     if (FLAGS.includes(k)) site[k] = ['0', 'false', 'off'].includes(String(raw).toLowerCase()) ? '0' : '1';
     else {
       const v = k === 'start' ? date(raw) : clean(raw);
@@ -42,14 +40,12 @@ let last = null, at = 0;
 export async function readSite(timeout = 9000) {
   if (last && Date.now() - at < 30e3) return { site: last, fresh: true };
   try {
-    const q = new URLSearchParams({ sheets: 'Homepage_Settings', cache_bust: String(Date.now()) });
-    if (process.env.SHEET_KEY) q.set('key', process.env.SHEET_KEY);
-    const data = await (await fetch(`${GAS_URL}?${q}`, { redirect: 'follow', signal: AbortSignal.timeout(timeout) })).json();
-    if (!Array.isArray(data?.Homepage_Settings)) throw new Error('no settings');
-    last = toSite(data.Homepage_Settings); at = Date.now();
+    const data = await (await fetch(`${ERP_URL}/api/homepage`, { signal: AbortSignal.timeout(timeout) })).json();
+    if (data?.result !== 'success') throw new Error('no settings');
+    last = toSite(data.site); at = Date.now();
     return { site: last, fresh: true };
   } catch (e) {
     console.error('[site] settings read failed', e?.message);
-    return { site: last || toSite([]), fresh: false };
+    return { site: last || toSite({}), fresh: false };
   }
 }

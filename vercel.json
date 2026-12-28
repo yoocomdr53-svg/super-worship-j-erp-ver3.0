@@ -13,6 +13,7 @@
   "functions": {
     "api/session.ts": { "maxDuration": 60 },
     "api/sheet.ts": { "maxDuration": 60 },
+    "api/homepage.ts": { "maxDuration": 60 },
     "api/notify-unregistered.ts": { "maxDuration": 60 },
     "api/notify-new-students.ts": { "maxDuration": 60 },
     "api/notify-student.ts": { "maxDuration": 60 }

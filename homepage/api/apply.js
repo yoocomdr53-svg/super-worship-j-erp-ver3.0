@@ -1,10 +1,9 @@
 /**
- * 홈페이지 수강 신청 접수 → ERP 구글시트 Students 에 '미등록'으로 저장.
+ * 홈페이지 수강 신청 접수 → ERP 서버를 거쳐 구글시트 Students 에 '미등록'으로 저장.
  * 텔레그램 알림은 ERP 의 /api/notify-new-students 가 보냄 (이미 알린 사람은 건너뜀).
- * 환경변수: SHEET_KEY(구글시트 비밀 열쇠), 선택: GAS_URL, ERP_URL
+ * 환경변수(선택): ERP_URL
  */
-import { GAS_URL, readSite } from '../lib/site.js';
-const ERP_URL = process.env.ERP_URL || 'https://super-worship-j-erp-ver3-0.vercel.app';
+import { ERP_URL } from '../lib/site.js';
 const FEES = ['150,000원', '100,000원', '120,000원', '200,000원'];
 const COURSES = ['찬양사역', '방송', '영상', '찬양춤', '수퍼북아카데미'];
 
@@ -69,13 +68,12 @@ export default async function handler(req, res) {
   const { row, error } = toRow(b);
   if (error) return end(400, { success: false, message: error });
   if (tooMany(String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())) return end(429, { success: false, message: '신청이 너무 자주 들어왔습니다. 10분 뒤 다시 눌러 주세요.' });
-  const { site } = await readSite();
-  if (site.open !== '1' || site.apply !== '1') return end(403, { success: false, message: '지금은 수강 신청을 받지 않습니다.' });
   try {
     // 같은 신청을 다시 보내도 수강생번호가 같아 한 줄로 저장됨
-    const r = await fetch(GAS_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'update', sheetName: 'Students', sheet: 'Students', data: row, ...(process.env.SHEET_KEY ? { key: process.env.SHEET_KEY } : {}) }), signal: AbortSignal.timeout(45000) });
+    const r = await fetch(`${ERP_URL}/api/homepage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: row['수강생번호'], row }), signal: AbortSignal.timeout(50000) });
     const out = await r.json();
-    if (out?.result !== 'success' && out?.success !== true) throw new Error('sheet rejected');
+    if (r.status === 403) return end(403, { success: false, message: out.message });
+    if (out?.result !== 'success') throw new Error('sheet rejected');
   } catch (e) {
     console.error('[apply] save failed', e?.message);
     return end(502, { success: false });

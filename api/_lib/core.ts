@@ -9,7 +9,7 @@
  *  - SHEET_KEY               (구글시트 비밀 열쇠)
  */
 import { gzipSync } from 'node:zlib';
-import { callSheet, handleSession, handleSheet, session } from './secure.js';
+import { callSheet, handleHomepage, handleSession, handleSheet, session } from './secure.js';
 
 const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbym7e2ne4n1cBLlf5kM4SozWqa689pU1Vq6eQBfcGQV_xkwhlpQE4v_kfOFHjdF-pWm/exec';
@@ -211,6 +211,9 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
   switch (route) {
     case 'health':
       return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY } };
+
+    case 'homepage':
+      return handleHomepage(method, b, gasUrl);
 
     case 'session':
     case 'sheet': {

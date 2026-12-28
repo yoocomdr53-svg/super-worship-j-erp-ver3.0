@@ -277,7 +277,7 @@ async function startServer() {
   });
 
   // 신규등록·미등록 텔레그램 알림 (Vercel 과 같은 공용 로직 사용)
-  for (const route of ["notify-student", "notify-lead", "notify-registration", "notify-unregistered", "notify-login", "notify-logout", "session", "sheet"]) {
+  for (const route of ["notify-student", "notify-lead", "notify-registration", "notify-unregistered", "notify-login", "notify-logout", "session", "sheet", "homepage"]) {
     app.all(`/api/${route}`, express.json({ limit: "10mb" }), async (req, res) => {
       // 아래 30초 폴링이 같은 사람을 한 번 더 알리지 않도록 표시
       const key = `${String(req.body?.name || "").trim()}-${String(req.body?.phone || "").trim()}`;

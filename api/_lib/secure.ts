@@ -192,3 +192,33 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
     return deny(502, '구글시트에 연결하지 못했습니다. 잠시 후 다시 시도하세요.');
   }
 }
+
+/** /api/homepage : 새 홈페이지(homepage 폴더)가 쓰는 창구. 로그인 없이 되는 것은 설정 읽기와 새 신청 저장뿐 */
+const APPLY_KEYS = ['성명', '성별', '생년월일', '나이', '전화번호', '이메일', '우편번호', '자택주소', '교단', '교회', '교회주소', '수강과목', '수강명칭', '구분', '수강료', '등록일', '비고', '개인정보동의', '개인 정보 수집 및 이용 동의'];
+export async function handleHomepage(method: string, b: Row, gasUrl: string): Promise<ApiResult> {
+  try {
+    const data = await callSheet(gasUrl, { sheets: ['Homepage_Settings'] }, 20000);
+    if (!Array.isArray(data?.Homepage_Settings)) return deny(502, '설정을 읽지 못했습니다.');
+    const site: Record<string, unknown> = {};
+    for (const r of data.Homepage_Settings as Row[]) if (/^[a-zA-Z]{2,20}$/.test(str(r['키']))) site[str(r['키'])] = r['값'];
+    const off = (k: string) => ['0', 'false', 'off'].includes(str(site[k]).toLowerCase());
+    if (method === 'GET') {
+      if (off('repOpen')) delete site.rep;
+      if (off('phoneOpen') && str(site.email)) delete site.phone; // 공개하지 않기로 한 번호는 밖으로 내보내지 않음
+      return { status: 200, body: { result: 'success', site } };
+    }
+    if (method !== 'POST') return deny(405, 'Method not allowed');
+    if (off('open') || off('apply')) return deny(403, '지금은 수강 신청을 받지 않습니다.', 'closed');
+    const id = str(b.id), row: Row = b.row && typeof b.row === 'object' ? b.row : {};
+    if (!/^WEB-\d{6}-[0-9a-f]{8}$/.test(id) || !str(row['성명'])) return deny(400, '신청 내용을 확인해 주세요.');
+    const clean: Row = { '수강생번호': id };
+    for (const k of APPLY_KEYS) if (k in row) clean[k] = typeof row[k] === 'number' ? row[k] : noFormula(str(row[k]).replace(/^'/, ''), 300);
+    // 같은 신청을 다시 보내면 수강생번호가 같아 한 줄로 저장됨
+    const out = await callSheet(gasUrl, { action: 'update', sheetName: 'Students', sheet: 'Students', data: { ...clean, '상태': '미등록', '등록상태': '미등록' } });
+    if (out?.result !== 'success') return deny(502, '저장하지 못했습니다.');
+    return { status: 200, body: { result: 'success' } };
+  } catch (e) {
+    console.error('[Homepage] failed', (e as Error).name);
+    return deny(502, '구글시트에 연결하지 못했습니다.');
+  }
+}
