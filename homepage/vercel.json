@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/apply.js": { "maxDuration": 60 },
-    "api/page.js": { "maxDuration": 30, "includeFiles": "template.html" }
+    "api/page.js": { "maxDuration": 30 }
   },
   "rewrites": [{ "source": "/", "destination": "/api/page" }],
   "headers": [

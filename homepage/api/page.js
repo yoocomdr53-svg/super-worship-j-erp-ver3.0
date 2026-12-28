@@ -1,9 +1,6 @@
-/** 홈페이지 화면: template.html 에 관리자 설정값을 넣어 보여 줌 */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+/** 홈페이지 화면: lib/template.js 에 관리자 설정값을 넣어 보여 줌 */
 import { readSite } from '../lib/site.js';
-
-const html = readFileSync(join(process.cwd(), 'template.html'), 'utf8');
+import html from '../lib/template.js';
 
 export function render(s, src = html) {
   const mail = s.contact.includes('@');
