@@ -33,6 +33,13 @@ const FIELDS = [
   { key: 'refund', label: '환불 기준', required: true, wide: true, hint: '120자까지 적을 수 있습니다. 예: 개강 전 전액 환불, 개강 후에는 남은 수업만큼 환불' },
 ];
 
+/** 구글시트가 날짜로 바꿔 저장한 시행일(…T15:00:00.000Z)을 '2026년 12월 28일' 모양으로 되돌림 */
+const korDate = (v: string) => {
+  if (!/^\d{4}-\d\d-\d\dT.*Z$/.test(v)) return v;
+  const [y, m, d] = new Date(Date.parse(v) + 9 * 3600e3).toISOString().slice(0, 10).split('-').map(Number);
+  return `${y}년 ${m}월 ${d}일`;
+};
+
 /** 처음 넣어 둔 임시 문구 그대로이거나 비어 있어서 관리자가 채워야 하는 칸 */
 const TODO = ['rep', 'pay', 'refund'];
 const isTodo = (form: Record<string, string>, key: string) => TODO.includes(key) && (!form[key].trim() || form[key].trim() === DEFAULTS[key]);
@@ -95,7 +102,7 @@ const HomepageSettings: React.FC = () => {
     setLoadFailed(!rows);
     if (rows) {
       const next = { ...DEFAULTS };
-      rows.forEach(r => { const k = String(r['키'] ?? '').trim(); if (k in next) next[k] = String(r['값'] ?? '').replace(/^'/, ''); });
+      rows.forEach(r => { const k = String(r['키'] ?? '').trim(); if (k in next) next[k] = korDate(String(r['값'] ?? '').replace(/^'/, '')); });
       setForm(next);
     }
     setLoading(false);
