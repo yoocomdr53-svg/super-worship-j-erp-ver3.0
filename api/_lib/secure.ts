@@ -29,9 +29,13 @@ const same = (a: string, b: string) => {
   return timingSafeEqual(x, y);
 };
 
+/**
+ * 출입증 서명용 비밀값. SHEET_KEY 를 넣기 전에는 임시 값으로 로그인만 되게 합니다.
+ * 임시 값이 쓰이는 동안은 시트도 아직 잠기지 않은 상태이며, 잠그기는 SHEET_KEY 가 있어야만 됩니다.
+ */
 const secret = (): string => {
-  const base = process.env.SHEET_KEY || process.env.VITE_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
-  return base ? createHash('sha256').update(`erp-session:${base}`).digest('hex') : '';
+  const base = process.env.SHEET_KEY || process.env.VITE_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || `before-lock:${process.env.VERCEL_PROJECT_ID || ''}`;
+  return createHash('sha256').update(`erp-session:${base}`).digest('hex');
 };
 const mac = (text: string) => createHmac('sha256', secret()).update(text).digest('base64url');
 const pinMark = (u: Row) => mac(`pin:${idOf(u)}:${pinOf(u)}`).slice(0, 16);
@@ -43,7 +47,7 @@ const issue = (u: Row): string => {
 };
 const open = (headers: Record<string, unknown> = {}): Session | null => {
   const [text, sig] = str(headers['authorization']).replace(/^Bearer\s+/i, '').split('.');
-  if (!text || !sig || !secret() || !same(sig, mac(text))) return null;
+  if (!text || !sig || !same(sig, mac(text))) return null;
   try { return JSON.parse(Buffer.from(text, 'base64url').toString()); } catch { return null; }
 };
 /** 유효한 출입증인지 확인. 시간이 지났으면 null */
@@ -92,7 +96,6 @@ const noFormula = (v: unknown, max = 100) => { const s = str(v).replace(/[\u0000
 
 /** /api/session : 로그인, 출입증 갱신, 직원 가입 신청 */
 export async function handleSession(b: Row, ctx: Ctx, notifySignup: (b: Row) => Promise<unknown>): Promise<ApiResult> {
-  if (!secret()) return deny(503, '서버에 비밀 열쇠(SHEET_KEY)가 설정되지 않았습니다.');
   const ip = ipOf(ctx.headers);
 
   if (b.op === 'login') {
