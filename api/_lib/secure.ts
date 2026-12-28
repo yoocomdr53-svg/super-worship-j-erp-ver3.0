@@ -177,7 +177,7 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
     if (sheet === 'User_Master') {
       for (const k of PIN_KEYS) if (k in data && !str(data[k])) delete data[k]; // 빈 값으로 비밀번호를 지우지 않음
     }
-    const menu = ({ User_Master: 'accounts', Menu_Permissions: 'accounts', AdminCodes: 'settings' } as Record<string, string>)[sheet];
+    const menu = ({ User_Master: 'accounts', Menu_Permissions: 'accounts', AdminCodes: 'settings', Homepage_Settings: 'settings' } as Record<string, string>)[sheet];
     if (menu && !isAdmin(s.r) && !(sheet === 'User_Master' && onlyOwnStatus(s, action, data))) {
       if (action === 'overwrite' && sheet === 'User_Master') return deny(403, '관리자만 할 수 있는 작업입니다.');
       if (!(await hasMenu(ctx.gasUrl, s.u, menu))) return deny(403, '관리자만 할 수 있는 작업입니다.');

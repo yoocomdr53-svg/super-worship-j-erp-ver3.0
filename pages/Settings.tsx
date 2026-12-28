@@ -33,6 +33,7 @@ import {
   Wrench
 } from 'lucide-react';
 import { sheetService } from '../sheetService';
+import HomepageSettings from '../components/HomepageSettings';
 
 const PURE_GAS_CODE = `/**
  * Super j Worship ERP v16.4 - User Schema Update & Explicit Sheet Creation
@@ -474,7 +475,7 @@ const MANIFEST_OBJ = {
 const MANIFEST_CODE = JSON.stringify(MANIFEST_OBJ, null, 2);
 
 const Settings: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'fees' | 'system' | 'auth' | 'security' | 'approvals'>('fees');
+  const [activeTab, setActiveTab] = useState<'fees' | 'homepage' | 'system' | 'auth' | 'security' | 'approvals'>('fees');
   const [isCopied, setIsCopied] = useState(false);
   const [isManifestCopied, setIsManifestCopied] = useState(false);
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
@@ -706,6 +707,7 @@ const Settings: React.FC = () => {
       <div className="flex justify-center">
         <div className="bg-white p-1.5 rounded-[1.5rem] border border-slate-200 shadow-sm flex items-center gap-1 flex-wrap justify-center">
           <button onClick={() => setActiveTab('fees')} className={`flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold transition-all ${activeTab === 'fees' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><Coins size={18} />수강료 정책</button>
+          <button onClick={() => setActiveTab('homepage')} className={`flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold transition-all ${activeTab === 'homepage' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><Globe size={18} />홈페이지</button>
           <button onClick={() => setActiveTab('approvals')} className={`flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold transition-all ${activeTab === 'approvals' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><CheckCircle2 size={18} />지출 승인 권한자</button>
           <button onClick={() => setActiveTab('auth')} className={`flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold transition-all ${activeTab === 'auth' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><ShieldCheck size={18} />권한 관리</button>
           <button onClick={() => setActiveTab('security')} className={`flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold transition-all ${activeTab === 'security' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><Lock size={18} />보안 설정</button>
@@ -738,6 +740,8 @@ const Settings: React.FC = () => {
       )}
 
       {/* Admin Codes Tab Content */}
+      {activeTab === 'homepage' && <HomepageSettings />}
+
       {activeTab === 'approvals' && (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

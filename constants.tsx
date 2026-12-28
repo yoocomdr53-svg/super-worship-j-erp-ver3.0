@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 
 /** 수강신청은 홈페이지(Super j Worship EDU)의 신청서로만 받음 → ERP 구글시트 Students 로 저장 */
+/** 새 홈페이지 (homepage 폴더를 Vercel 에 따로 배포) */
+export const HOMEPAGE_URL = 'https://super-j-worship.vercel.app';
 export const EDU_APPLICATION_URL = 'https://super-j-worship-edu-692390621988.asia-east1.run.app/application';
 
 export const MENU_ITEMS = [
