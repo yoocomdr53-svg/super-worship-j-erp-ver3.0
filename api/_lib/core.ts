@@ -254,7 +254,7 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
 
   switch (route) {
     case 'health':
-      return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY } };
+      return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY, telegram: !!botToken() } };
 
     case 'homepage':
       return handleHomepage(method, b, gasUrl, (name) => sendTelegram(`<b>[홈페이지 회원가입]</b>\n👤 이름: ${field(name)}\n⏰ 시간: ${nowKst()}`));
