@@ -47,11 +47,23 @@ async function telegramSetup(b: any, gasUrl: string): Promise<ApiResult> {
   try {
     const me = await bot('getMe');
     if (!me?.ok) return { status: 200, body: { result: 'success', ready: true, wrong: 'refused' } };
-    const up = await bot('getUpdates?limit=100');
+    const up = await bot(`getUpdates?limit=100&allowed_updates=${encodeURIComponent('["message","edited_message","channel_post","my_chat_member"]')}`);
+    // 다른 프로그램이 이 봇의 메시지를 받고 있으면 목록이 비어 있음. 끊지 않고 어디인지(호스트)만 알려 줌
+    const hook = String((await bot('getWebhookInfo'))?.result?.url || '');
+    const taken = hook ? (/^https?:\/\/([^/:?#]+)/.exec(hook) || [])[1] || '다른 주소' : up?.ok ? '' : 'polling';
     const found = new Map<string, { id: string; name: string; group: boolean }>();
+    const add = (c: any) => found.set(String(c.id), { id: String(c.id), name: String(c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || c.id), group: c.type !== 'private' });
     for (const u of up?.result || []) {
       const c = (u.message || u.edited_message || u.my_chat_member || u.channel_post)?.chat;
-      if (c) found.set(String(c.id), { id: String(c.id), name: String(c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || c.id), group: c.type !== 'private' });
+      if (c) add(c);
+    }
+    // 번호로 찾기: 봇에게 [시작]을 누른 적이 있는 대화방만 텔레그램이 알려 줌
+    const byId = String(b.pick || b.find || '').trim();
+    if (byId && !found.has(byId)) {
+      if (!/^-?\d{5,20}$/.test(byId)) return { status: 400, body: { result: 'error', message: '숫자로 된 번호를 넣어 주세요.' } };
+      const c = (await bot(`getChat?chat_id=${byId}`))?.result;
+      if (!c) return { status: 400, body: { result: 'error', message: '그 번호의 대화방을 찾지 못했습니다. 봇에게 [시작]을 눌렀는지, 번호가 맞는지 확인해 주세요.' } };
+      add(c);
     }
     if (b.pick) {
       const to = found.get(String(b.pick));
@@ -62,7 +74,7 @@ async function telegramSetup(b: any, gasUrl: string): Promise<ApiResult> {
       const sent = await sendTelegram(`<b>[알림 연결 완료]</b>\n이 대화방으로 수강 신청, 신규 등록, 미등록 알림을 보내 드립니다.\n⏰ 시간: ${nowKst()}`);
       return { status: 200, body: { result: 'success', sent } };
     }
-    return { status: 200, body: { result: 'success', ready: true, bot: me.result.username, name: me.result.first_name, current: await chatOf(), chats: [...found.values()].reverse() } };
+    return { status: 200, body: { result: 'success', ready: true, bot: me.result.username, name: me.result.first_name, current: await chatOf(), taken, chats: [...found.values()].reverse() } };
   } catch (e) {
     console.error('[Telegram] setup failed', (e as Error).name);
     return { status: 502, body: { result: 'error', message: '텔레그램에 연결하지 못했습니다.' } };

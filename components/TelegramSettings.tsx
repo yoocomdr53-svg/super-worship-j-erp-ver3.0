@@ -2,21 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { authFetch } from '../sheetService';
 
-type Info = { ready?: boolean; wrong?: 'shape' | 'refused'; bot?: string; name?: string; current?: string; chats?: { id: string; name: string; group: boolean }[] };
+type Info = { ready?: boolean; wrong?: 'shape' | 'refused'; bot?: string; name?: string; current?: string; taken?: string; chats?: { id: string; name: string; group: boolean }[] };
 
 /** 텔레그램 알림을 받을 대화방 고르기. 봇 토큰은 서버(Vercel)에만 있음 */
 const TelegramSettings: React.FC = () => {
   const [info, setInfo] = useState<Info | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [number, setNumber] = useState('');
   const call = async (body: Record<string, unknown>) => {
     try { const r = await authFetch('/api/sheet', { action: 'telegram', ...body }); return { ok: r.ok, ...(await r.json()) }; }
     catch { return { ok: false, message: '연결하지 못했습니다.' }; }
   };
-  const load = async () => {
+  const load = async (find?: string) => {
     setBusy(true); setMessage('');
-    const out = await call({});
-    if (out.ok) setInfo(out); else { setInfo({}); setMessage(out.message || '불러오지 못했습니다.'); }
+    const out = await call(find ? { find } : {});
+    if (out.ok) setInfo(out); else if (find) setMessage(out.message || '찾지 못했습니다.'); else { setInfo({}); setMessage(out.message || '불러오지 못했습니다.'); }
     setBusy(false);
   };
   useEffect(() => { load(); }, []);
@@ -40,9 +41,17 @@ const TelegramSettings: React.FC = () => {
               <span>{c.name} <span className="font-medium text-slate-500">{c.group ? '단체방' : '1:1 대화'}</span></span><span className="text-sm">{info.current === c.id ? '알림 받는 중' : '여기로 받기'}</span>
             </button>))}</div>
             : <p className="text-sm font-bold text-slate-700">{info.current ? '알림 받을 대화방이 정해져 있습니다. 바꾸려면 새 대화방에서 봇에게 말을 걸어 주세요.' : '아직 봇에게 말을 건 대화방이 없습니다.'}</p>}
+          {info.taken && <p className="text-sm text-amber-700 leading-relaxed mt-3">이 봇의 메시지를 다른 프로그램{info.taken === 'polling' ? '이' : `(${info.taken})이`} 받고 있어서 대화방이 저절로 나오지 않습니다. 아래에 대화방 번호를 넣어 주세요. 알림을 보내는 데는 문제가 없습니다.</p>}
+          <form onSubmit={e => { e.preventDefault(); if (number.trim()) load(number.trim()); }} className="mt-4 flex flex-wrap items-end gap-2">
+            <label className="flex-1 min-w-[200px] text-sm font-bold text-slate-600">대화방 번호로 찾기
+              <input value={number} onChange={e => setNumber(e.target.value)} inputMode="text" autoComplete="off" placeholder="예: 123456789" className="mt-1 w-full px-4 py-3 border border-slate-200 rounded-xl font-medium" />
+            </label>
+            <button type="submit" disabled={busy || !number.trim()} className="px-5 py-3 bg-blue-600 text-white rounded-xl font-bold disabled:opacity-60">찾기</button>
+          </form>
+          <p className="text-sm text-slate-500 mt-2">번호는 텔레그램의 @userinfobot에게 말을 걸면 알려 줍니다(Id).</p>
         </>}
       <div className="flex flex-wrap items-center gap-4 mt-4">
-        <button type="button" onClick={load} disabled={busy} className="px-5 py-3 bg-slate-100 rounded-xl font-bold text-slate-600 flex items-center gap-2 disabled:opacity-60">{busy && <Loader2 size={16} className="animate-spin" />}다시 확인</button>
+        <button type="button" onClick={() => load()} disabled={busy} className="px-5 py-3 bg-slate-100 rounded-xl font-bold text-slate-600 flex items-center gap-2 disabled:opacity-60">{busy && <Loader2 size={16} className="animate-spin" />}다시 확인</button>
         <p role="status" className="text-sm font-bold text-slate-700">{message}</p>
       </div>
     </div>
