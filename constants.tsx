@@ -9,7 +9,7 @@ import {
 /** 수강신청은 홈페이지(Super j Worship EDU)의 신청서로만 받음 → ERP 구글시트 Students 로 저장 */
 /** 새 홈페이지 (homepage 폴더를 Vercel 에 따로 배포) */
 export const HOMEPAGE_URL = 'https://super-j-worship.vercel.app';
-export const EDU_APPLICATION_URL = 'https://super-j-worship-edu-692390621988.asia-east1.run.app/application';
+export const EDU_APPLICATION_URL = `${HOMEPAGE_URL}/#apply`;
 
 export const MENU_ITEMS = [
   { id: 'status_board', path: '/status-board', label: '현황판', icon: FileBarChart, category: '현황판관리', defaultRoles: ['SuperAdmin', 'Admin'] },
@@ -39,7 +39,7 @@ export const MENU_ITEMS = [
   { id: 'accounts', path: '/accounts', label: '계정및권한', icon: Shield, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin'] },
   { id: 'settings', path: '/settings', label: '설정', icon: SettingsIcon, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin'] },
   { id: 'notices', path: '/notices', label: '공지사항', icon: MessageSquare, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'] },
-  { id: 'erp_external', path: 'https://super-j-worship-edu-692390621988.asia-east1.run.app', label: 'Super j Worship EDU', icon: ArrowUpRight, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'], externalLink: true },
+  { id: 'erp_external', path: HOMEPAGE_URL, label: 'Super J Worship 홈페이지', icon: ArrowUpRight, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'], externalLink: true },
 ];
 
 export const MOCK_STUDENTS: Student[] = [

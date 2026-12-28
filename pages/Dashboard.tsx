@@ -1,4 +1,5 @@
 
+import { HOMEPAGE_URL } from '../constants';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -388,7 +389,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, permissions, menuItems }) =
     { id: 'expenditures', icon: Landmark, label: "전자결재/지출관리", color: "rose", onClick: () => navigate('/expenditures') },
     { id: 'invoices', icon: AlertCircle, label: "미수관리", color: "fuchsia", onClick: () => navigate('/invoices') },
     { id: 'accounts', icon: Shield, label: "계정및권한", color: "purple", onClick: () => navigate('/accounts') },
-    { id: 'settings', icon: ExternalLink, label: "Super j Worship EDU", color: "slate", onClick: () => window.open('https://super-j-worship-edu-692390621988.asia-east1.run.app/', '_blank', 'noopener,noreferrer') },
+    { id: 'settings', icon: ExternalLink, label: "홈페이지", color: "slate", onClick: () => window.open(HOMEPAGE_URL, '_blank', 'noopener,noreferrer') },
   ];
 
   const allowedQuickActions = quickActions.filter(action => {
