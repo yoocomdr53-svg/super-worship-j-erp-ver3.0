@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { io } from '../socketClient';
 import { 
   Plus, 
@@ -31,6 +31,7 @@ import { sheetService } from '../sheetService';
 import { notifyTelegram } from '../telegramNotify';
 import { MOCK_LEADS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import LeadBoard, { STAGES, showPhone, stageOf, toward } from '../components/LeadBoard';
 
 const Leads: React.FC = () => {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -41,6 +42,18 @@ const Leads: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid'); // 'grid' is Kanban, 'list' is Table
+
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [saving, setSaving] = useState<string[]>([]); // 단계를 저장하는 중인 카드
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
+  const moving = useRef<Record<string, LeadStatus>>({}); // 아직 저장이 끝나지 않은 단계. 자동 새로고침이 카드를 되돌려 놓지 않게 함
+  const queue = useRef<Promise<void>>(Promise.resolve()); // 빠르게 여러 번 옮겨도 순서대로 저장
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), notice.bad ? 9000 : 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -82,9 +95,9 @@ const Leads: React.FC = () => {
             };
           }).filter(l => l.name || l.phone); // 최소한 이름이나 전화번호가 있는 유효 데이터만 필터링
           
-          setLeads(mapped);
-        } else {
-          setLeads([]);
+          setLeads(mapped.map((l) => (moving.current[l.id] ? { ...l, status: moving.current[l.id] } : l)));
+        } else if (!silent) {
+          setNotice({ text: '상담 목록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.', bad: true });
         }
       } catch (err) {
         console.error("Leads fetch error:", err);
@@ -115,7 +128,7 @@ const Leads: React.FC = () => {
 
     const isEdit = !!editingLead;
     const leadId = isEdit ? editingLead!.id : `LED-${Date.now().toString().slice(-6)}`;
-    const createdAt = isEdit ? editingLead!.createdAt : new Date().toISOString().split('T')[0];
+    const createdAt = isEdit ? editingLead!.createdAt : new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
     const leadData = {
       ...formData,
@@ -171,6 +184,9 @@ const Leads: React.FC = () => {
 
           // 데이터 저장 즉시 강제 새로고침
           await fetchLeads(true, true);
+        } else {
+          setNotice({ text: `${formData.name}님의 상담을 저장하지 못했습니다. 잠시 뒤 다시 해 주세요.`, bad: true });
+          await fetchLeads(true, true);
         }
       } catch (err) {
         console.error("Save lead error:", err);
@@ -196,7 +212,7 @@ const Leads: React.FC = () => {
     setDeleteConfirmId(null);
 
     if (sheetService.isConnected()) {
-      await sheetService.sendAction('Leads', 'delete', { "리드ID": deleteConfirmId });
+      if (!(await sheetService.sendAction('Leads', 'delete', { "리드ID": deleteConfirmId }))) setNotice({ text: '삭제하지 못했습니다. 잠시 뒤 다시 해 주세요.', bad: true });
       setUploadProgress(100);
       await fetchLeads(true, true);
     } else {
@@ -210,38 +226,42 @@ const Leads: React.FC = () => {
     }, 500);
   };
 
-  const updateStatus = async (lead: Lead, newStatus: LeadStatus) => {
-    setLoading(true);
-    setUploadProgress(30);
-    
-    setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: newStatus } : l));
+  /** 단계 옮기기. 화면을 먼저 바꾸고 뒤에서 저장하며, 저장하지 못하면 제자리로 돌려놓음 */
+  const moveLead = (lead: Lead, to: LeadStatus, undoing = false) => {
+    const from = stageOf(lead);
+    if (from === to) return;
+    const place = (status: LeadStatus) => setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status } : l));
+    place(to);
+    setNotice({ text: undoing ? `${lead.name}님을 ${toward(to)} 되돌렸습니다.` : `${lead.name}님을 ${toward(to)} 옮겼습니다.`, undo: undoing ? undefined : () => moveLead({ ...lead, status: to }, from, true) });
+    if (!sheetService.isConnected()) return;
 
-    if (sheetService.isConnected()) {
-      const sheetData = { "리드ID": lead.id, "상태": newStatus };
-      await sheetService.sendAction('Leads', 'update', sheetData);
-      
-      // 실시간 알림 전송
-      const socket = io();
-      socket.emit('crm-notification', {
-        type: 'status_change',
-        name: lead.name,
-        status: newStatus,
-        message: `상담 상태가 변경되었습니다: ${lead.name} -> ${newStatus}`
-      });
-
-      setUploadProgress(100);
-      await fetchLeads(true, true);
-    }
-    
-    setTimeout(() => {
-        setLoading(false);
-        setUploadProgress(0);
-    }, 300);
+    moving.current[lead.id] = to;
+    setSaving(prev => [...prev, lead.id]);
+    queue.current = queue.current.then(async () => {
+      const done = await sheetService.sendAction('Leads', 'update', { "리드ID": lead.id, "상태": to });
+      setSaving(prev => { const i = prev.indexOf(lead.id); return prev.filter((_, n) => n !== i); });
+      if (!done) {
+        if (moving.current[lead.id] === to) { delete moving.current[lead.id]; place(from); }
+        setNotice({ text: `${lead.name}님의 단계를 저장하지 못해 ${toward(from)} 돌려놓았습니다. 잠시 뒤 다시 옮겨 주세요.`, bad: true });
+        return;
+      }
+      // 저장 직전에 시작된 새로고침이 옛 단계를 가져와도 잠깐은 새 단계를 지킴
+      setTimeout(() => { if (moving.current[lead.id] === to) delete moving.current[lead.id]; }, 8000);
+      if (!undoing) io().emit('crm-notification', { type: 'status_change', name: lead.name, status: to, message: `상담 상태가 변경되었습니다: ${lead.name} -> ${to}` });
+    }).catch((e) => console.error('Move lead error:', e));
   };
 
-  const filteredLeads = leads.filter(l => 
+  const openForm = (lead: Lead | null, status: LeadStatus = LeadStatus.NEW) => {
+    setEditingLead(lead);
+    setFormData(lead ? { name: lead.name, phone: showPhone(lead.phone), source: lead.source, notes: lead.notes, status: stageOf(lead) } : { name: '', phone: '', source: '인스타그램', notes: '', status });
+    setIsModalOpen(true);
+  };
+  const sources = [...new Set(leads.map(l => l.source).filter(Boolean))].sort();
+  const digits = searchTerm.replace(/\D/g, '');
+
+  const filteredLeads = leads.filter(l => !sourceFilter || l.source === sourceFilter).filter(l => 
     (l.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
-    (l.phone || '').includes(searchTerm) ||
+    (l.phone || '').includes(searchTerm) || (digits.length > 2 && showPhone(l.phone).replace(/\D/g, '').includes(digits)) ||
     (l.notes || '').toLowerCase().includes(searchTerm.toLowerCase())
   ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -300,7 +320,7 @@ const Leads: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 tracking-tight">CRM관리</h1>
-          <p className="text-slate-500 font-medium mt-1 text-sm sm:text-base break-keep">신규 문의부터 등록까지의 과정을 관리합니다.</p>
+          <p className="text-slate-500 font-medium mt-1 text-sm sm:text-base break-keep">카드를 끌어 다음 단계로 옮기세요. 휴대폰에서는 카드 아래의 단계에서 고릅니다.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* 뷰 모드 전환 버튼 */}
@@ -308,7 +328,7 @@ const Leads: React.FC = () => {
             <button 
               onClick={() => setViewMode('grid')}
               className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
-              title="칸반 보드(폼박스) 보기"
+              title="칸반 보드로 보기"
             >
               <LayoutGrid size={18} />
             </button>
@@ -325,11 +345,7 @@ const Leads: React.FC = () => {
             <RefreshCw size={20} className={loading && uploadProgress === 0 ? 'animate-spin' : ''} />
           </button>
           <button 
-            onClick={() => {
-              setEditingLead(null);
-              setFormData({ name: '', phone: '', source: '인스타그램', notes: '', status: LeadStatus.NEW });
-              setIsModalOpen(true);
-            }}
+            onClick={() => openForm(null)}
             className="bg-blue-600 text-white px-4 sm:px-5 py-2.5 rounded-xl font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all flex items-center gap-1.5 sm:gap-2 active:scale-95 flex-1 sm:flex-none justify-center shrink-0 text-xs sm:text-sm"
           >
             <Plus size={18} className="shrink-0" />
@@ -338,7 +354,8 @@ const Leads: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative">
+      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="relative flex-1">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
         <input 
           type="text" 
@@ -348,108 +365,22 @@ const Leads: React.FC = () => {
           onChange={(e) => setSearchTerm(e.target.value)}
         />
       </div>
+        <select aria-label="유입경로로 골라 보기" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="px-4 py-3.5 bg-white border border-slate-100 rounded-2xl text-sm font-bold text-slate-700 shadow-sm cursor-pointer">
+          <option value="">모든 유입경로</option>
+          {sources.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </div>
 
       {viewMode === 'grid' ? (
-        /* --- 칸반 보드 (폼박스) 보기 --- */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {[LeadStatus.NEW, LeadStatus.CONSULTING, LeadStatus.TRIAL].map((status) => (
-            <div key={status} className="flex flex-col gap-5">
-              <div className="flex items-center justify-between px-3">
-                <div className="flex items-center gap-3">
-                  <div className={`w-3 h-3 rounded-full ${status === LeadStatus.NEW ? 'bg-blue-500 shadow-lg shadow-blue-200' : status === LeadStatus.CONSULTING ? 'bg-amber-500 shadow-lg shadow-amber-200' : 'bg-purple-500 shadow-lg shadow-purple-200'}`} />
-                  <h3 className="font-black text-slate-700 tracking-tight text-base">{status}</h3>
-                  <span className="bg-slate-100 text-slate-400 text-[10px] font-black px-2 py-0.5 rounded-md">
-                    {filteredLeads.filter(l => l.status === status).length}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-5 min-h-[400px] border-2 border-dashed border-slate-100 rounded-[2.5rem] p-5 bg-slate-50/20">
-                {filteredLeads.filter(l => l.status === status).map((lead) => (
-                  <div key={lead.id} className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-2xl hover:shadow-blue-50 hover:-translate-y-1 transition-all group relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
-                      <button 
-                        onClick={() => {
-                          setEditingLead(lead);
-                          setFormData({ name: lead.name, phone: lead.phone, source: lead.source, notes: lead.notes, status: lead.status });
-                          setIsModalOpen(true);
-                        }}
-                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
-                      >
-                        <Edit3 size={18} />
-                      </button>
-                      <button 
-                        onClick={() => setDeleteConfirmId(lead.id)}
-                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-
-                    <div className="flex justify-between items-start mb-4">
-                      <div>
-                        <h4 className="font-black text-slate-800 text-lg leading-tight">{lead.name || <span className="text-slate-300 font-normal italic">이름 미기입</span>}</h4>
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <Phone size={12} className="text-blue-400" />
-                          <span className="text-xs font-bold text-slate-500">{lead.phone}</span>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest">{lead.createdAt}</span>
-                    </div>
-                    
-                    <div className="bg-slate-50/50 p-4 rounded-2xl mb-5">
-                      <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed font-medium min-h-[40px]">
-                        {lead.notes || <span className="text-slate-300 italic">상담 상세 메모가 아직 작성되지 않았습니다.</span>}
-                      </p>
-                    </div>
-                    
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-50">
-                      <div className={`px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${getSourceBadgeColor(lead.source)}`}>
-                        {lead.source}
-                      </div>
-                      
-                      <div className="flex gap-1.5">
-                        {status === LeadStatus.NEW && (
-                          <button 
-                            onClick={() => updateStatus(lead, LeadStatus.CONSULTING)}
-                            className="flex items-center gap-1 px-3 py-1.5 bg-amber-50 text-amber-600 rounded-xl hover:bg-amber-100 transition-all text-[10px] font-black"
-                          >
-                            상담진행 <ChevronRight size={14} />
-                          </button>
-                        )}
-                        {status === LeadStatus.CONSULTING && (
-                          <button 
-                            onClick={() => updateStatus(lead, LeadStatus.TRIAL)}
-                            className="flex items-center gap-1 px-3 py-1.5 bg-purple-50 text-purple-600 rounded-xl hover:bg-purple-100 transition-all text-[10px] font-black"
-                          >
-                            체험예약 <ChevronRight size={14} />
-                          </button>
-                        )}
-                        {status === LeadStatus.TRIAL && (
-                          <button 
-                            onClick={() => updateStatus(lead, LeadStatus.WON)}
-                            className="flex items-center gap-1 px-4 py-1.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all text-[10px] font-black shadow-lg shadow-emerald-100"
-                          >
-                            최종등록완료 <CheckCircle2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                
-                {filteredLeads.filter(l => l.status === status).length === 0 && (
-                  <div className="flex flex-col items-center justify-center py-20 text-slate-300">
-                    <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center border-2 border-dashed border-slate-100 mb-4 opacity-50">
-                      <Info size={24} />
-                    </div>
-                    <p className="text-xs font-black uppercase tracking-widest italic">No Data found</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+        <LeadBoard
+          leads={filteredLeads}
+          saving={saving}
+          filtered={!!searchTerm || !!sourceFilter}
+          onMove={moveLead}
+          onEdit={(lead) => openForm(lead)}
+          onDelete={setDeleteConfirmId}
+          onAdd={(status) => openForm(null, status)}
+        />
       ) : (
         /* --- 리스트 (테이블) 보기 --- */
         <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden animate-in fade-in">
@@ -480,19 +411,15 @@ const Leads: React.FC = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-5 font-bold text-slate-600 text-sm">{lead.phone}</td>
+                    <td className="px-6 py-5 font-bold text-slate-600 text-sm">{showPhone(lead.phone)}</td>
                     <td className="px-6 py-5">
                       <span className={`px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${getSourceBadgeColor(lead.source)}`}>
                         {lead.source}
                       </span>
                     </td>
                     <td className="px-6 py-5">
-                      <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${
-                        lead.status === LeadStatus.NEW ? 'bg-blue-100 text-blue-700' : 
-                        lead.status === LeadStatus.CONSULTING ? 'bg-amber-100 text-amber-700' : 
-                        lead.status === LeadStatus.TRIAL ? 'bg-purple-100 text-purple-700' : 'bg-emerald-100 text-emerald-700'
-                      }`}>
-                        {lead.status}
+                      <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+                        <i className={`w-2.5 h-2.5 rounded-full ${STAGES.find((x) => x.id === stageOf(lead))!.dot}`} />{stageOf(lead)}
                       </span>
                     </td>
                     <td className="px-6 py-5">
@@ -502,11 +429,7 @@ const Leads: React.FC = () => {
                     <td className="px-8 py-5 text-center">
                       <div className="flex justify-center items-center gap-2">
                         <button 
-                          onClick={() => {
-                            setEditingLead(lead);
-                            setFormData({ name: lead.name, phone: lead.phone, source: lead.source, notes: lead.notes, status: lead.status });
-                            setIsModalOpen(true);
-                          }}
+                          onClick={() => openForm(lead)}
                           className="p-2 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
                         >
                           <Edit3 size={18} />
@@ -647,6 +570,14 @@ const Leads: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className={`fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-8 z-[110] w-max max-w-[calc(100vw-32px)] flex items-center gap-4 pl-5 pr-2 py-2 rounded-xl shadow-xl text-white text-sm font-bold ${notice.bad ? 'bg-rose-700' : 'bg-slate-800'}`}>
+          <span className="py-2 break-keep">{notice.text}</span>
+          {notice.undo && <button type="button" onClick={notice.undo} className="px-3 py-2 rounded-lg text-amber-300 hover:bg-white/10 shrink-0">되돌리기</button>}
+          <button type="button" onClick={() => setNotice(null)} aria-label="알림 닫기" className="p-2 rounded-lg hover:bg-white/10 shrink-0"><X size={16} /></button>
         </div>
       )}
 
