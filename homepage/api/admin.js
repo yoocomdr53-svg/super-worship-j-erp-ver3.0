@@ -3,7 +3,7 @@ import { DEFAULTS, ERP_URL, toSite } from '../lib/site.js';
 import { readBody, sameSite, tooMany } from '../lib/http.js';
 
 const LIMIT = { login: 15, load: 200, settings: 100, photo: 40, notice: 60, noticeDelete: 60, member: 60, perm: 60, logout: 60, eduState: 200, eduSave: 200, eduDelete: 100, eduUploadStart: 60, eduUploadChunk: 600, eduImage: 400 };
-const FIELDS = ['id', 'pin', 'values', 'key', 'data', 'title', 'text', 'kind', 'top', 'show', 'no', 'act', 'on', 'state', 'name', 'mime', 'size', 'upload', 'offset', 'total'];
+const FIELDS = ['id', 'pin', 'values', 'key', 'data', 'title', 'text', 'kind', 'top', 'show', 'no', 'act', 'on', 'menus', 'state', 'name', 'mime', 'size', 'upload', 'offset', 'total'];
 const cookie = (v) => `sjwa=${v}; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${v ? 8 * 3600 : 0}`;
 
 export default async function handler(req, res) {

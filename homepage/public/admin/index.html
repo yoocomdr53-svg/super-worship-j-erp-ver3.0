@@ -201,12 +201,7 @@ const TABS={
     part('공개 설정',null,null,el('div',{},[['open','홈페이지 공개','끄면 준비 중 화면만 보입니다.'],['apply','수강 신청 받기','끄면 신청서를 보낼 수 없습니다.'],['phoneOpen','전화번호 공개','끄면 이메일이 대신 보입니다.'],['repOpen','대표자 이름 공개','개인정보처리방침에 나옵니다.'],['search','검색에 나오기','끄면 네이버, 구글 검색에 나오지 않게 요청합니다.']].map(([k,t,d])=>el('div',{class:'row'},el('div',{},el('b',{},t),el('div',{class:'soft small'},d)),toggle(k,'')))) ),
     part('안내 정보',null,null,el('div',{class:'two'},field('org','단체명',120),field('rep','대표자 이름',120,{todo:true,hint:'비워 두면 보이지 않습니다.'}),field('officer','개인정보 담당자',120),field('phone','전화번호',20),field('email','이메일',100),field('start','개인정보처리방침 시행일',30,{hint:'예: 2026년 12월 28일'}),field('keep','신청 정보 보관 기간',120,{hint:'예: 1년'}),field('pay','수강료 납부 방법',120,{todo:true}),field('refund','환불 기준',120,{todo:true,wide:true}))),
   ]],
-  staff:['관리자 권한',()=>[
-    el('h1',{},'관리자 권한'),el('p',{class:'lead'},'켜 둔 직원만 이 관리 페이지에 들어올 수 있습니다. 끄면 바로 막힙니다. 새 직원은 ERP의 계정및권한에서 먼저 추가해 주세요.'),
-    el('div',{style:'border-top:2px solid var(--ink)'},D.staff.map((s)=>{
-      const b=el('button',{type:'button',class:'sw',role:'switch','aria-checked':String(s.on),'aria-label':s.name+' 홈페이지 관리',disabled:s.fixed,onclick:async()=>{b.disabled=true;const r=await act(null,'','perm',{id:s.id,on:!s.on},s.name+'님의 권한을 '+(s.on?'껐습니다.':'켰습니다.'));if(r)D.staff=r.staff;if(D)draw(true)}},el('i'));
-      return el('div',{class:'row'},el('div',{},el('b',{},s.name),' ',el('span',{class:'soft'},s.id),el('div',{class:'soft small'},[s.dept,s.role].filter(Boolean).join(', ')+(s.fixed?'. 최고 관리자는 언제나 들어올 수 있습니다.':''))),b)})),
-  ]],
+  staff:['관리자 권한',staff],
 };
 
 /* ---------- yoocomdr60 시트: 게시판, 자료실, 갤러리, 일정, FAQ ---------- */
@@ -343,19 +338,52 @@ function table(title,lead,rows,heads,cells,none,extra){
   if(rows.length)fillIn();
   return [el('h1',{},title),el('p',{class:'lead'},lead),rows.length?[el('div',{class:'tools'},el('input',{type:'search','aria-label':'찾기',placeholder:'이름, 연락처로 찾기',value:find,oninput:(e)=>{find=e.target.value;fillIn()}}),el('div',{style:'display:flex;gap:20px;align-items:center'},count,extra)),el('div',{class:'scroll'},el('table',{},el('thead',{},el('tr',{},heads.map((h)=>el('th',{},h)))),body))]:el('p',{class:'empty'},none)];
 }
+/* ---------- 관리자 권한 ---------- */
+const GROUPS=[['화면 꾸미기',['words','photos']],['글과 자료',['notices','posts','comments','materials','photosEdu','events','faqs']],['신청과 회원 (개인정보)',['applies','members']],['운영',['info']]];
+const ALL=GROUPS.flatMap(([,k])=>k);
+let menuFor=null; // {id, list} 메뉴를 고르는 중인 직원
+const menuChanged=()=>{const s=menuFor&&D&&D.staff&&D.staff.find((x)=>x.id===menuFor.id);return !!s&&(s.menus.length!==menuFor.list.length||s.menus.some((m)=>!menuFor.list.includes(m)))};
+function staff(){
+  const openMenu=(s)=>{if(menuChanged()&&menuFor.id!==s.id&&!confirm('고르던 메뉴 권한을 저장하지 않고 넘어갈까요?'))return;menuFor={id:s.id,list:[...s.menus]};draw(true)};
+  return [el('h1',{},'관리자 권한'),el('p',{class:'lead'},'이름 옆의 스위치를 켠 직원만 이 관리 페이지에 들어올 수 있습니다. [메뉴 정하기]에서 직원마다 쓸 수 있는 메뉴를 고릅니다. 새 직원은 ERP의 계정및권한에서 먼저 추가해 주세요.'),
+    el('div',{style:'border-top:2px solid var(--ink)'},D.staff.map((s)=>{
+      const b=el('button',{type:'button',class:'sw',role:'switch','aria-checked':String(s.on),'aria-label':s.name+' 홈페이지 관리',disabled:s.fixed,onclick:async()=>{
+        if(menuChanged()&&!confirm('고르던 메뉴 권한을 저장하지 않고 바꿀까요?'))return;
+        b.disabled=true;const r=await act(null,'','perm',{id:s.id,on:!s.on},s.name+'님의 권한을 '+(s.on?'껐습니다.':'켰습니다. 쓸 메뉴를 골라 주세요.'));
+        if(r){D.staff=r.staff;const n=r.staff.find((x)=>x.id===s.id);menuFor=n&&n.on?{id:n.id,list:[...n.menus]}:null}if(D)draw(true)}},el('i'));
+      const picking=menuFor&&menuFor.id===s.id&&s.on&&!s.fixed;
+      const sum=s.fixed?'최고 관리자는 언제나 모든 메뉴를 쓸 수 있습니다.':!s.on?'들어올 수 없음':s.menus.length===ALL.length?'모든 메뉴':s.menus.map((m)=>TABS[m][0]).join(', ')+' ('+s.menus.length+'개)';
+      return el('div',{style:'border-bottom:1px solid var(--line)'},el('div',{class:'row',style:'border-bottom:0'},el('div',{},el('b',{},s.name),' ',el('span',{class:'soft'},s.id),el('div',{class:'soft small'},[s.dept,s.role].filter(Boolean).join(', ')),el('div',{class:'small',style:s.on?'font-weight:600':'color:var(--soft)'},sum)),
+        el('div',{style:'display:flex;gap:22px;align-items:center;flex:none'},s.on&&!s.fixed&&!picking&&el('button',{type:'button',class:'link','aria-label':s.name+' 메뉴 정하기',onclick:()=>openMenu(s)},'메뉴 정하기'),b)),picking&&menuPicker(s));
+    }))];
+}
+function menuPicker(s){
+  const box=el('div'),go=el('button',{type:'button',class:'btn',onclick:async()=>{
+    const list=[...menuFor.list];const r=await act(go,'저장하는 중','perm',{id:s.id,menus:list},s.name+'님의 메뉴 권한을 저장했습니다.');if(r){D.staff=r.staff;menuFor=null;draw(true)}}},'저장');
+  const flip=(k)=>{const l=menuFor.list;menuFor.list=l.includes(k)?l.filter((x)=>x!==k):ALL.filter((x)=>x===k||l.includes(x));paint(k)};
+  const paint=(focus)=>{const l=menuFor.list;go.disabled=!l.length;
+    box.replaceChildren(GROUPS.map(([name,keys])=>el('div',{role:'group','aria-label':name,style:'margin-bottom:18px'},el('p',{style:'font-weight:600;font-size:15px;margin-bottom:8px'},name),el('div',{class:'chips'},keys.map((k)=>el('button',{type:'button','data-k':k,'aria-pressed':String(l.includes(k)),onclick:()=>flip(k)},TABS[k][0]))))).reduce((f,x)=>(f.append(x),f),document.createDocumentFragment()));
+    count.textContent=l.length?ALL.length+'개 가운데 '+l.length+'개 고름':'하나 이상 골라 주세요';
+    if(focus){const b=box.querySelector('[data-k="'+focus+'"]');b&&b.focus()}};
+  const count=el('span',{class:'soft',role:'status'});
+  const set=(l)=>{menuFor.list=l;paint()};
+  const out=el('div',{class:'edit',style:'margin-bottom:20px;gap:14px'},el('div',{style:'display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;justify-content:space-between'},el('h2',{},s.name+'님이 쓸 메뉴'),el('div',{style:'display:flex;gap:20px'},el('button',{type:'button',class:'link',onclick:()=>set([...ALL])},'모두 고르기'),el('button',{type:'button',class:'link',onclick:()=>set([])},'모두 빼기'))),box,
+    el('div',{style:'display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center'},go,el('button',{type:'button',class:'link',onclick:()=>{menuFor=null;draw(true)}},'그만두기'),count));
+  paint();return out;
+}
 async function member(btn,m,what){
   const ask={stop:m.name+'님의 이용을 정지할까요? 로그인할 수 없게 됩니다.',allow:m.name+'님이 다시 이용할 수 있게 할까요?',delete:m.name+'님의 회원 정보를 지울까요? 되살릴 수 없습니다.'}[what];
   if(confirm(ask)&&await act(btn,'처리하는 중','member',{no:m.no,act:what},what==='delete'?'회원 정보를 지웠습니다.':'바꿨습니다.'))await load();
 }
 function draw(stay){
-  if(!D)return; if(tab==='staff'&&!D.staff)tab='words';
-  const y=window.scrollY, fresh={applies:D.applies.filter((a)=>a.state==='미등록').length,posts:D.edu?D.edu.posts.filter((x)=>x.state==='대기').length:0,comments:D.edu?D.edu.comments.filter((x)=>x.state==='대기').length:0};
+  if(!D)return; const can=(k)=>k==='staff'?!!D.staff:D.menus.includes(k); if(!can(tab))tab=Object.keys(TABS).find(can);
+  const y=window.scrollY, fresh={applies:D.applies.filter((a)=>a.state==='미등록').length,posts:((D.edu||{}).posts||[]).filter((x)=>x.state==='대기').length,comments:((D.edu||{}).comments||[]).filter((x)=>x.state==='대기').length};
   root.replaceChildren(el('div',{id:'app'},el('header',{class:'side'},el('div',{class:'name'},el('span',{},'Super J Worship',el('br'),' 홈페이지 관리')),
-    el('nav',{'aria-label':'관리 메뉴'},Object.entries(TABS).filter(([k])=>k!=='staff'||D.staff).map(([k,[n]])=>el('button',{'aria-current':k===tab?'page':null,onclick:()=>{if((editing||draftOne)&&k!==tab&&!confirm('쓰던 내용을 저장하지 않고 나갈까요?'))return;tab=k;find='';show='';editing=null;draftOne=null;draw();document.title=n+', 홈페이지 관리'}},n,fresh[k]?el('b',{'aria-label':'새로 온 것 '+fresh[k]+'건'},fresh[k]):null))),
+    el('nav',{'aria-label':'관리 메뉴'},Object.entries(TABS).filter(([k])=>can(k)).map(([k,[n]])=>el('button',{'aria-current':k===tab?'page':null,onclick:()=>{if((editing||draftOne||menuChanged())&&k!==tab&&!confirm('쓰던 내용을 저장하지 않고 나갈까요?'))return;tab=k;find='';show='';editing=null;draftOne=null;menuFor=null;draw();document.title=n+', 홈페이지 관리'}},n,fresh[k]?el('b',{'aria-label':'새로 온 것 '+fresh[k]+'건'},fresh[k]):null))),
     el('div',{class:'foot'},el('span',{},D.me.name+'님'),el('a',{href:'/',target:'_blank',rel:'noopener'},'홈페이지 열기'),el('button',{class:'link',onclick:out},'로그아웃'))),el('main',{},TABS[tab][1]())));
   bar(); const cur=document.querySelector('nav [aria-current]'); cur.parentElement.scrollLeft=cur.offsetLeft-20; window.scrollTo(0,stay?y:0);
 }
-window.addEventListener('beforeunload',(e)=>{if(Object.keys(draft).length||editing||draftOne)e.preventDefault()});
+window.addEventListener('beforeunload',(e)=>{if(Object.keys(draft).length||editing||draftOne||menuChanged())e.preventDefault()});
 load();
 </script>
 </body>

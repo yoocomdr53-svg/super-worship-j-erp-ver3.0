@@ -256,6 +256,9 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
       if (action === 'overwrite' && sheet === 'User_Master') return deny(403, '관리자만 할 수 있는 작업입니다.');
       if (!(await hasMenu(ctx.gasUrl, s.u, menu))) return deny(403, '관리자만 할 수 있는 작업입니다.');
     }
+    // 홈페이지 관리 화면의 메뉴별 권한은 그 화면에서 최고 관리자만 바꿀 수 있음
+    if (sheet === 'Homepage_Settings' && Array.isArray(data.rows)) data.rows = data.rows.filter((r: Row) => str(r?.['키']).replace(/^'/, '') !== '관리메뉴');
+    if (sheet === 'Homepage_Settings' && action !== 'overwrite' && Object.values(data).some((v) => str(v).replace(/^'/, '') === '관리메뉴')) return deny(403, '홈페이지 관리 화면에서 바꿔 주세요.');
     if (sheet === 'Homepage_Settings' && action === 'overwrite') {
       const now = (await callSheet(ctx.gasUrl, { sheets: [sheet] }))?.[sheet];
       if (!Array.isArray(now) || !Array.isArray(data.rows)) return deny(502, '지금 설정을 읽지 못해 저장하지 않았습니다. 잠시 뒤 다시 시도하세요.');

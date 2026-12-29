@@ -4,6 +4,8 @@
  *
  * 권한: SuperAdmin 은 언제나. 그 밖에는 Menu_Permissions 의 homepage_admin 줄에 있는 아이디.
  *       그 줄이 아직 없으면 Admin 까지 허용(ERP 메뉴 권한과 같은 규칙). 권한은 SuperAdmin 만 바꿀 수 있음.
+ * 메뉴별 권한: Homepage_Settings 의 '관리메뉴' 줄에 { 아이디: [메뉴] } 로 저장. 정하지 않은 사람은 모든 메뉴.
+ *       (Menu_Permissions 에 두면 ERP 의 메뉴 정리 기능이 지울 수 있음)
  */
 import { randomBytes } from 'node:crypto';
 import type { ApiResult } from './core.js';
@@ -30,6 +32,34 @@ const TEXTS: Record<string, number> = {
   cLead: 40, cChurch: 40, cMic: 40, cDesk: 40, cDance: 40, cStage: 40, cHands: 40, cBible: 40, cAmber: 40,
 };
 const PHOTOS = ['pLead', 'pChurch', 'pMic', 'pDesk', 'pDance', 'pStage', 'pHands', 'pBible', 'pAmber', 'pMix'];
+
+/** 관리 페이지의 메뉴. homepage/public/admin/index.html 의 TABS 와 같은 이름 */
+const MENUS = ['words', 'photos', 'notices', 'posts', 'comments', 'materials', 'photosEdu', 'events', 'faqs', 'applies', 'members', 'info'];
+/** 설정값마다 어느 메뉴의 것인지 */
+const menuOfKey = (k: string) => (k === 'fStock' ? 'photosEdu' : k === 'fChat' ? 'faqs' : /^[ft][A-Z]/.test(k) ? 'words' : /^[pc][A-Z]/.test(k) ? 'photos' : 'info');
+const KIND_MENU: Record<string, string> = { post: 'posts', comment: 'comments', material: 'materials', photo: 'photosEdu', event: 'events', faq: 'faqs' };
+const MENU_KEY = '관리메뉴';
+const menuTable = (rows: Row[]): Record<string, string[]> => {
+  const raw = plain(rows.find((r) => str(r['키']) === MENU_KEY)?.['값']);
+  if (!raw) return {};
+  const t = JSON.parse(raw); // 깨졌으면 오류로 두어, 모르는 사이에 모든 메뉴가 열리지 않게 함
+  if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('menu table broken');
+  return t;
+};
+const menusOf = (u: Row, table: Record<string, string[]>): string[] => {
+  const mine = Object.hasOwn(table, idOf(u)) ? table[idOf(u)] : null;
+  return isSuper(u) || !mine ? MENUS : MENUS.filter((m) => Array.isArray(mine) && mine.includes(m));
+};
+/** 요청이 어느 메뉴의 일인지. 하나라도 가진 사람만 할 수 있음 */
+const needMenu = (b: Row): string[] => {
+  if (b.do === 'photo') return ['photos'];
+  if (b.do === 'notice' || b.do === 'noticeDelete') return ['notices'];
+  if (b.do === 'member') return ['members'];
+  if (b.do === 'eduImage') return ['photosEdu'];
+  if (b.do === 'eduUploadStart' || b.do === 'eduUploadChunk') return ['materials', 'photosEdu'];
+  return [KIND_MENU[str(b.kind)] || '-'];
+};
+const NO_MENU = '이 메뉴의 권한이 없습니다. 최고 관리자에게 요청해 주세요.';
 
 const issue = (u: Row) => { const t = Buffer.from(JSON.stringify({ u: idOf(u), p: pinMark(u), e: Date.now() + TOKEN_MS })).toString('base64url'); return `${t}.${mac(`hpadmin.${t}`)}`; };
 const open = (token: unknown): Row | null => {
@@ -86,7 +116,7 @@ const showApply = (s: Row) => ({
   fee: Number(s['수강료']) || 0, church: plain(s['교회']), date: day(s['등록일']), state: str(s['상태']) || '미등록', member: str(s['회원아이디']),
 });
 const showMember = (m: Row) => ({ no: str(m['회원번호']), id: str(m['아이디']), name: plain(m['이름']), phone: str(m['휴대폰']), email: plain(m['이메일']), date: day(m['가입일']), on: str(m['상태']) === '활성' });
-const showStaff = (u: Row, ids: string[]) => ({ id: idOf(u), name: nameOf(u), dept: str(u['부서']), role: roleOf(u), fixed: isSuper(u), on: isSuper(u) || ids.includes(idOf(u)) });
+const showStaff = (u: Row, ids: string[], table: Record<string, string[]>) => ({ id: idOf(u), name: nameOf(u), dept: str(u['부서']), role: roleOf(u), fixed: isSuper(u), on: isSuper(u) || ids.includes(idOf(u)), menus: menusOf(u, table) });
 
 export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<string, unknown>): Promise<ApiResult> {
   try {
@@ -102,33 +132,42 @@ export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<strin
 
     const s = open(b.token);
     if (!s) return deny(401, '다시 로그인해 주세요.', 'expired');
-    const need: Record<string, string[]> = { load: [SETTINGS, 'Notices', 'Students'], settings: [SETTINGS], photo: [SETTINGS], notice: ['Notices'], noticeDelete: ['Notices'], member: [], perm: [], ...Object.fromEntries(EDU_ADMIN.map((k) => [k, []])) };
+    const need: Record<string, string[]> = { load: ['Notices', 'Students'], settings: [], photo: [], notice: ['Notices'], noticeDelete: ['Notices'], member: [], perm: [], ...Object.fromEntries(EDU_ADMIN.map((k) => [k, []])) };
     if (!Object.hasOwn(need, str(b.do))) return deny(400, '알 수 없는 요청입니다.');
     // 화면을 열 때는 yoocomdr60 시트도 함께 읽음. 그쪽이 안 되어도 나머지는 쓸 수 있게 함
     const more = b.do === 'load' ? Promise.all([members(gasUrl).catch(() => null), EDU_URL() ? eduAdminLoad().catch((e) => { console.error('[HomepageAdmin] edu', e.message); return null; }) : null]) : null;
-    const d = await read(gasUrl, ['User_Master', 'Menu_Permissions', ...need[b.do]]);
+    const d = await read(gasUrl, ['User_Master', 'Menu_Permissions', SETTINGS, ...need[b.do]]);
     const me = d.User_Master.find((u) => idOf(u) === s.u);
     if (!me || !ACTIVE.includes(statusOf(me)) || !same(pinMark(me), str(s.p))) return deny(401, '다시 로그인해 주세요.', 'expired');
     if (!allowed(me, d.Menu_Permissions, d.User_Master)) return deny(403, '홈페이지 관리 권한이 없는 계정입니다. 최고 관리자에게 권한을 받아 주세요.', 'perm');
 
+    let table: Record<string, string[]> = {};
+    try { table = menuTable(d[SETTINGS]); } catch (e) { if (!isSuper(me)) throw e; } // 최고 관리자는 들어와서 다시 정할 수 있게
+    const menus = menusOf(me, table), has = (m: string) => menus.includes(m);
+    if (!['load', 'settings', 'perm'].includes(b.do) && !needMenu(b).some(has)) return deny(403, NO_MENU, 'menu');
+    /** 가진 메뉴의 설정값만 화면으로 보냄 */
+    const mySettings = (all: Row) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== MENU_KEY && has(menuOfKey(k))));
+
     if (EDU_ADMIN.includes(b.do)) return await eduAdmin(b, { id: idOf(me) });
     switch (b.do) {
       case 'load': {
-        const [people, edu] = await more!;
+        const [people, allEdu] = await more!;
+        const edu = allEdu && Object.fromEntries(Object.entries(allEdu).filter(([k]) => has(k === 'photos' ? 'photosEdu' : k === 'ai' ? 'faqs' : k)));
         const ids = permIds(d.Menu_Permissions, d.User_Master);
         return ok({
-          token: issue(me), me: { id: idOf(me), name: nameOf(me), role: roleOf(me), top: isSuper(me) },
-          settings: settingsOf(d[SETTINGS]),
-          notices: d.Notices.filter((n) => noticeKey(n)).map(showNotice).sort((x, y) => y.date.localeCompare(x.date)),
-          applies: d.Students.filter((x) => /^WEB-/.test(str(x['수강생번호']))).map(showApply).reverse().slice(0, 300),
-          members: (people || []).map(showMember).reverse(), membersFailed: !people, edu, eduOn: !!EDU_URL(),
-          staff: isSuper(me) ? d.User_Master.filter((u) => idOf(u) && ACTIVE.includes(statusOf(u))).map((u) => showStaff(u, ids)) : null,
+          token: issue(me), me: { id: idOf(me), name: nameOf(me), role: roleOf(me), top: isSuper(me) }, menus,
+          settings: mySettings(settingsOf(d[SETTINGS])),
+          notices: !has('notices') ? [] : d.Notices.filter((n) => noticeKey(n)).map(showNotice).sort((x, y) => y.date.localeCompare(x.date)),
+          applies: !has('applies') ? [] : d.Students.filter((x) => /^WEB-/.test(str(x['수강생번호']))).map(showApply).reverse().slice(0, 300),
+          members: !has('members') ? [] : (people || []).map(showMember).reverse(), membersFailed: !people, edu, eduOn: !!EDU_URL(),
+          staff: isSuper(me) ? d.User_Master.filter((u) => idOf(u) && ACTIVE.includes(statusOf(u))).map((u) => showStaff(u, ids, table)) : null,
         });
       }
 
       case 'settings': {
         const given: Row = b.values && typeof b.values === 'object' ? b.values : {}, change: Row = {};
         for (const [k, v] of Object.entries(given)) {
+          if (!has(menuOfKey(k))) return deny(403, NO_MENU, 'menu');
           if (FLAGS.includes(k)) change[k] = v === '1' || v === true ? '1' : '0';
           else if (Object.hasOwn(TEXTS, k)) change[k] = words(v, TEXTS[k]);
           else if (PHOTOS.includes(k) && v === '') change[k] = ''; // 처음 사진으로 되돌리기
@@ -136,7 +175,7 @@ export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<strin
         }
         if (!Object.keys(change).length) return deny(400, '바꾼 내용이 없습니다.');
         if (['phone', 'email', 'phoneOpen'].some((k) => k in change)) { const why = checkInfo({ ...settingsOf(d[SETTINGS]), ...change }); if (why) return deny(400, why); }
-        return ok({ settings: await saveSettings(gasUrl, d[SETTINGS], change) });
+        return ok({ settings: mySettings(await saveSettings(gasUrl, d[SETTINGS], change)) });
       }
 
       case 'photo': {
@@ -147,7 +186,7 @@ export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<strin
         const out = await callSheet(gasUrl, { action: 'uploadImage', data: { base64Data: data, fileName: `homepage-${key}-${randomBytes(4).toString('hex')}.jpg` } });
         const id = (/[?&]id=([\w-]{10,100})/.exec(str(out?.url)) || [])[1];
         if (out?.result !== 'success' || !id) return deny(502, '사진을 올리지 못했습니다. 잠시 뒤 다시 해 주세요.');
-        return ok({ settings: await saveSettings(gasUrl, d[SETTINGS], { [key]: id }) });
+        return ok({ settings: mySettings(await saveSettings(gasUrl, d[SETTINGS], { [key]: id })) });
       }
 
       case 'notice': {
@@ -184,11 +223,22 @@ export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<strin
         const who = d.User_Master.find((u) => idOf(u) === str(b.id));
         if (!who || !ACTIVE.includes(statusOf(who))) return deny(404, '쓰고 있는 계정이 아닙니다. 화면을 새로고침해 주세요.');
         if (isSuper(who)) return deny(400, '최고 관리자는 언제나 관리할 수 있습니다.');
-        const ids = permIds(d.Menu_Permissions, d.User_Master).filter((x) => x !== idOf(who));
+        const staff = (ids: string[], t: Record<string, string[]>) => ok({ staff: d.User_Master.filter((u) => idOf(u) && ACTIVE.includes(statusOf(u))).map((u) => showStaff(u, ids, t)) });
+        const was = permIds(d.Menu_Permissions, d.User_Master);
+        if (b.menus !== undefined) { // 메뉴별 권한
+          const pick = Array.isArray(b.menus) ? MENUS.filter((m) => b.menus.includes(m)) : [];
+          if (!pick.length) return deny(400, '메뉴를 하나 이상 골라 주세요. 모두 막으려면 이름 옆의 스위치를 꺼 주세요.');
+          if (!was.includes(idOf(who))) return deny(400, '먼저 이름 옆의 스위치를 켜 주세요.');
+          const next = { ...table };
+          if (pick.length === MENUS.length) delete next[idOf(who)]; else next[idOf(who)] = pick;
+          await saveSettings(gasUrl, d[SETTINGS], { [MENU_KEY]: Object.keys(next).length ? JSON.stringify(next) : '' });
+          return staff(was, next);
+        }
+        const ids = was.filter((x) => x !== idOf(who));
         if (b.on === true) ids.push(idOf(who));
         const data = { '메뉴ID': MENU, '메뉴명': '홈페이지 관리', '접근가능아이디': ids.join(', '), '비고': '홈페이지 관리 화면에서 바꿈' };
         if (!(await write(gasUrl, 'Menu_Permissions', permRow(d.Menu_Permissions) ? 'update' : 'create', data))) throw new Error('perm not found');
-        return ok({ staff: d.User_Master.filter((u) => idOf(u) && ACTIVE.includes(statusOf(u))).map((u) => showStaff(u, ids)) });
+        return staff(ids, table);
       }
     }
     return deny(400, '알 수 없는 요청입니다.');
