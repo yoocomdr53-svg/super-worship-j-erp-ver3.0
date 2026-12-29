@@ -38,7 +38,7 @@ label.f{display:block;font-weight:600;font-size:15px}label.f>input,label.f>texta
 .side{background:var(--ink);color:#fff;padding:30px 0 24px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;overflow:auto}
 .side .name{font:600 21px/1.35 Hahmlet,serif;letter-spacing:-.04em;padding:0 26px 24px}
 .side nav{display:grid}
-.side nav button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;border-left:5px solid transparent;color:#C9D2EC;text-align:left;padding:12px 24px 12px 21px;font-weight:500}
+.side nav button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;border-left:5px solid transparent;color:#C9D2EC;text-align:left;padding:8px 24px 8px 21px;font-weight:500}
 .side nav button:hover{color:#fff}
 .side nav button[aria-current=page]{color:#fff;border-left-color:var(--pop);background:#1E2852;font-weight:600}
 .side nav b{font-weight:600;font-size:14px;background:var(--pop);color:var(--ink);border-radius:11px;padding:0 9px;line-height:22px}
@@ -66,7 +66,11 @@ th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:10
 td{border-bottom:1px solid var(--line);padding:13px 16px 13px 0;vertical-align:top}
 td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag{display:inline-block;font-size:14px;font-weight:600;padding:0 10px;line-height:25px;border-radius:4px;background:var(--wash)}
-.tag.pop{background:var(--pop)}
+.tag.pop{background:var(--pop)}.tag.no{background:#F3D9D6}
+.body{white-space:pre-wrap;margin:8px 0 0;max-width:70ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:42px;padding:0 18px;border:1px solid #93A1C0;border-radius:21px;background:#fff;font-weight:600}.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+input[type=date],input[type=time]{width:100%;padding:11px 14px;border:1px solid #93A1C0;border-radius:6px;background:#fff}
+.warn{background:#FFF6CF;padding:16px 20px;margin-bottom:28px;max-width:75ch}
 .tools{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between;margin-bottom:22px}.tools input{max-width:320px}
 .empty{padding:28px 0;color:var(--soft);border-top:2px solid var(--ink)}
 .edit{background:var(--wash);padding:26px clamp(18px,3vw,30px);margin-bottom:34px;display:grid;gap:18px}
@@ -173,17 +177,23 @@ const TABS={
     part('사진 띠','fStrip','옆으로 흐르는 사진입니다. 사진은 [사진]에서 바꿉니다.'),
     part('신청 안내','fApply',null,field('tApplyTitle','제목',40,{lines:2}),field('tApplyText','설명',200,{lines:3,hint:'교육영역의 수강료 안내에도 나옵니다.'})),
     part('마지막 화면',null,null,field('tEndTitle','제목',40,{lines:2})),
-    part('갤러리와 자료실',null,null,field('tGallery','갤러리 설명',200,{lines:2}),field('tMaterials','자료실 설명',200,{lines:3})),
+    part('갤러리와 자료실 설명',null,null,field('tGallery','갤러리 설명',200,{lines:2}),field('tMaterials','자료실 설명',200,{lines:3})),
   ]],
   photos:['사진',()=>[
     el('h1',{},'사진'),el('p',{class:'lead'},'사진을 고르면 바로 저장되고, 같은 사진을 쓰는 곳이 모두 함께 바뀝니다. 가로 1800픽셀쯤의 가로 사진이 가장 좋습니다. 얼굴이 나온 사진은 본인(미성년자는 보호자)의 동의를 받은 것만 올려 주세요.'),
     el('div',{class:'photos'},PHOTOS.map(([n,where])=>photo(n,where))),
   ]],
   notices:['공지사항',notices],
+  posts:['게시글',()=>board('post','게시글','회원이 쓴 글은 승인해야 홈페이지에 나옵니다. 홈페이지에는 이름 가운데를 가리고 보여 줍니다.',D.edu&&D.edu.posts)],
+  comments:['댓글',()=>board('comment','댓글','회원이 단 댓글도 승인해야 홈페이지에 나옵니다.',D.edu&&D.edu.comments)],
+  materials:['자료실',()=>list('material')],
+  photosEdu:['갤러리',()=>list('photo')],
+  events:['일정',()=>list('event')],
+  faqs:['챗봇 FAQ',()=>list('faq')],
   applies:['수강 신청',()=>table('수강 신청','홈페이지로 들어온 신청입니다. 등록 처리와 수납은 ERP의 수강생관리에서 합니다.',D.applies,['이름','과목','연락처','교회','신청일','상태'],
     (a)=>[el('td',{class:'n'},el('b',{},a.name),el('div',{class:'soft small'},[a.kind,a.fee&&a.fee.toLocaleString()+'원'].filter(Boolean).join(', '))),el('td',{class:'n'},a.course),el('td',{},el('span',{style:'white-space:nowrap'},a.phone),el('div',{class:'soft small'},a.email)),el('td',{},a.church),el('td',{class:'n'},a.date),el('td',{class:'n'},el('span',{class:'tag'+(a.state==='미등록'?' pop':'')},a.state))],
     '아직 들어온 신청이 없습니다.',el('a',{class:'btn alt',style:'display:inline-flex;align-items:center;text-decoration:none',href:ERP+'/#/students',target:'_blank',rel:'noopener'},'ERP에서 처리하기'))],
-  members:['회원',()=>table('회원','홈페이지에서 가입한 회원입니다. 이용을 정지하면 로그인할 수 없습니다.',D.members,['이름','아이디','연락처','가입일','상태',''],
+  members:['회원',()=>table('회원',D.membersFailed?'회원 목록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.':'홈페이지에서 가입한 회원입니다. 이용을 정지하면 로그인할 수 없습니다.',D.members,['이름','아이디','연락처','가입일','상태',''],
     (m)=>[el('td',{class:'n'},el('b',{},m.name)),el('td',{},m.id),el('td',{},el('span',{style:'white-space:nowrap'},m.phone),el('div',{class:'soft small'},m.email)),el('td',{class:'n'},m.date),el('td',{class:'n'},el('span',{class:'tag'+(m.on?'':' pop')},m.on?'이용 중':'정지')),
       el('td',{class:'n'},el('button',{class:'link',onclick:(e)=>member(e.target,m,m.on?'stop':'allow')},m.on?'이용 정지':'정지 풀기'),'\u2003',el('button',{class:'link bad',onclick:(e)=>member(e.target,m,'delete')},'삭제'))],'아직 가입한 회원이 없습니다.')],
   info:['운영 정보',()=>[
@@ -198,6 +208,92 @@ const TABS={
       return el('div',{class:'row'},el('div',{},el('b',{},s.name),' ',el('span',{class:'soft'},s.id),el('div',{class:'soft small'},[s.dept,s.role].filter(Boolean).join(', ')+(s.fixed?'. 최고 관리자는 언제나 들어올 수 있습니다.':''))),b)})),
   ]],
 };
+
+/* ---------- yoocomdr60 시트: 게시판, 자료실, 갤러리, 일정, FAQ ---------- */
+let show='', draftOne=null;
+const off=()=>el('p',{class:'warn'},D.eduOn?'yoocomdr60 시트를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.':'아직 yoocomdr60 시트가 연결되지 않았습니다.');
+const chips=(items,now,pick)=>el('div',{class:'chips',role:'group'},items.map(([k,n])=>el('button',{type:'button','aria-pressed':String(k===now),onclick:()=>pick(k)},n)));
+function board(kind,title,lead,rows){
+  if(!rows)return [el('h1',{},title),el('p',{class:'lead'},lead),off()];
+  const cnt=(s)=>rows.filter((x)=>x.state===s).length, now=show||(cnt('대기')?'대기':'전체'), view=rows.filter((x)=>now==='전체'||x.state===now);
+  const set=async(btn,x,body,text)=>{if(await act(btn,'처리하는 중','eduState',{kind,id:x.id,...body},text)){Object.assign(x,body);draw(true)}};
+  return [el('h1',{},title),el('p',{class:'lead'},lead),el('div',{class:'tools'},chips([['대기','승인 대기 '+cnt('대기')],['승인','공개 '+cnt('승인')],['숨김','숨김 '+cnt('숨김')],['전체','전체 '+rows.length]],now,(k)=>{show=k;draw(true)})),
+    view.length?el('div',{style:'border-top:2px solid var(--ink)'},view.map((x)=>el('article',{style:'padding:20px 0;border-bottom:1px solid var(--line)'},
+      el('div',{},el('b',{},kind==='post'?x.title:x.title+' 글에 단 댓글'),' ',el('span',{class:'tag'+(x.state==='대기'?' pop':x.state==='숨김'?' no':'')},x.state==='승인'?'공개':x.state==='대기'?'승인 대기':'숨김'),x.top?[' ',el('span',{class:'tag'},'맨 위 고정')]:null),
+      el('div',{class:'soft small'},[kind==='post'&&x.kind,x.by+' ('+x.user+')',x.date,kind==='post'&&'조회 '+x.views].filter(Boolean).join(', ')),el('p',{class:'body'},x.text),
+      el('div',{style:'display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin-top:10px'},
+        x.state!=='승인'&&el('button',{class:'btn',onclick:(e)=>set(e.target,x,{state:'승인'},'승인했습니다. 홈페이지에는 1~2분 안에 나옵니다.')},'승인'),
+        x.state!=='숨김'&&el('button',{class:'link',onclick:(e)=>set(e.target,x,{state:'숨김'},'숨겼습니다.')},'숨기기'),
+        kind==='post'&&x.state==='승인'&&el('button',{class:'link',onclick:(e)=>set(e.target,x,{top:!x.top},x.top?'고정을 풀었습니다.':'맨 위에 고정했습니다.')},x.top?'고정 풀기':'맨 위에 고정'),
+        el('button',{class:'link bad',onclick:async(e)=>{if(confirm(kind==='post'?'「'+x.title+'」 글과 댓글을 지울까요? 되살릴 수 없습니다.':'이 댓글을 지울까요? 되살릴 수 없습니다.')&&await act(e.target,'지우는 중','eduDelete',{kind,id:x.id},'지웠습니다.'))await load()}},'삭제')))))
+      :el('p',{class:'empty'},now==='대기'?'승인을 기다리는 '+title+'이 없습니다.':'해당하는 '+title+'이 없습니다.')];
+}
+const KIND={
+  material:{key:'materials',title:'자료실',one:'자료',lead:'수업 자료를 올립니다. 자료마다 누가 받을 수 있는지 정할 수 있습니다. 파일은 50MB까지, 더 큰 영상은 유튜브나 드라이브에 올리고 주소를 넣어 주세요.',
+    blank:{subject:'공통',title:'',text:'',open:'회원',way:'file'},name:(x)=>x.title,meta:(x)=>[x.subject,x.name||x.link,x.size?(x.size/1048576).toFixed(1)+'MB':'',x.date],tag:(x)=>x.open==='숨김'?'숨김':x.open==='누구나'?'누구나 받기':'회원만 받기',
+    form:(v)=>[pickOne(v,'subject','과목',['찬양사역','방송','영상','찬양춤','수퍼북아카데미','공통']),text(v,'title','자료 제목',100),text(v,'text','설명',500,3),fileOr(v),pickOne(v,'open','받을 수 있는 사람',['누구나','회원','숨김'],{누구나:'누구나',회원:'로그인한 회원만',숨김:'숨기기'})]},
+  photo:{key:'photos',title:'갤러리',one:'사진',lead:'갤러리에 사진을 올립니다. [홈페이지에 보이기]를 켠 사진만 나옵니다. 얼굴이 나온 사진은 본인(미성년자는 보호자)의 동의를 받은 것만 켜 주세요.',
+    blank:{album:'',title:'',on:true},name:(x)=>x.title,meta:(x)=>[x.album,x.date],tag:(x)=>x.on?'홈페이지에 보임':'숨김',
+    top:()=>part('기본 사진',null,'처음부터 있던 사진 9장입니다. 직접 올린 사진이 하나도 없으면 언제나 보입니다.',toggle('fStock','기본 사진도 함께 보이기')),
+    form:(v)=>[pickPhoto(v),text(v,'album','앨범 이름',50,0,'예: 2026 봄학기'),text(v,'title','사진 제목',80),flip(v,'on','홈페이지에 보이기')]},
+  event:{key:'events',title:'일정',one:'일정',lead:'개강, 수업, 행사 날짜를 적으면 홈페이지의 일정에 나오고, 챗봇도 이 내용을 보고 답합니다.',
+    blank:{title:'',date:'',time:'',place:'',text:''},name:(x)=>x.title,meta:(x)=>[x.date,x.time,x.place],tag:(x)=>x.date<new Date(Date.now()+9*36e5).toISOString().slice(0,10)?'지난 일정':'',
+    form:(v)=>[text(v,'title','일정 이름',100),el('div',{class:'two'},when(v,'date','날짜','date'),when(v,'time','시간 (선택)','time')),text(v,'place','장소',100),text(v,'text','설명',1000,4)]},
+  faq:{key:'faqs',title:'챗봇 FAQ',one:'질문과 답',lead:'챗봇은 여기에 적은 답과 일정, 공지, 운영 정보를 보고 답합니다. 자주 받는 질문을 많이 적을수록 정확해집니다. 홈페이지에 나가도 되는 내용만 적어 주세요.',
+    blank:{q:'',a:'',words:'',kind:''},name:(x)=>x.q,meta:(x)=>[x.kind,x.words&&'키워드: '+x.words],tag:()=>'',
+    top:()=>[D.edu.ai?null:el('p',{class:'warn'},'아직 AI 열쇠가 없어, 챗봇이 등록한 FAQ 가운데 가장 비슷한 답을 찾아 보여 줍니다.'),part('챗봇',null,null,toggle('fChat','홈페이지에 챗봇 보이기'))],
+    form:(v)=>[text(v,'q','질문',200),text(v,'a','답',1500,5),text(v,'words','검색 키워드 (선택)',200,0,'쉼표로 나눠 적습니다. 예: 수강료, 비용, 얼마'),text(v,'kind','분류 (선택)',30)]},
+};
+const text=(v,k,label,max,lines,hint)=>{const i=el(lines?'textarea':'input',{type:lines?null:'text',rows:lines||null,maxlength:max,value:v[k]||'',oninput:()=>{v[k]=i.value}});return el('div',{},el('label',{class:'f'},label,i),hint&&el('p',{class:'hint'},hint))};
+const when=(v,k,label,type)=>{const i=el('input',{type,value:v[k]||'',oninput:()=>{v[k]=i.value}});return el('label',{class:'f'},label,i)};
+const flip=(v,k,label)=>{const b=el('button',{type:'button',class:'sw',role:'switch','aria-checked':String(!!v[k]),onclick:()=>{v[k]=!v[k];b.setAttribute('aria-checked',String(v[k]))}},el('i'),label);return el('div',{},b)};
+const pickOne=(v,k,label,items,names)=>{const box=el('div'),paint=()=>box.replaceChildren(chips(items.map((x)=>[x,names?names[x]:x]),v[k],(x)=>{v[k]=x;paint()}));paint();return el('div',{},el('p',{style:'font-weight:600;font-size:15px;margin-bottom:8px'},label),box)};
+const fileOr=(v)=>{
+  const box=el('div'),name=el('span',{class:'soft'},v.pick?v.pick.name:v.name||'고른 파일이 없습니다'),f=el('input',{type:'file',hidden:true,onchange:()=>{if(f.files[0]){v.pick=f.files[0];name.textContent=v.pick.name;if(!v.title){v.title=v.pick.name.replace(/\.[^.]+$/,'');draw(true)}}}});
+  const link=el('input',{type:'text',value:v.link||'',placeholder:'https://',oninput:()=>{v.link=link.value}});
+  const paint=()=>box.replaceChildren(chips([['file','파일 올리기'],['link','주소 넣기']],v.way,(x)=>{v.way=x;paint()}),v.way==='file'?el('div',{style:'display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-top:12px'},f,el('button',{type:'button',class:'btn alt',style:'background:#fff',onclick:()=>f.click()},v.id&&v.name?'다른 파일로 바꾸기':'파일 고르기'),name):el('label',{class:'f',style:'margin-top:12px'},'주소',link));
+  paint();return box;
+};
+const pickPhoto=(v)=>{const img=el('img',{alt:'고른 사진',hidden:!v.src,src:v.src||null,style:'display:'+(v.src?'block':'none')+';width:min(100%,360px);margin-bottom:12px'}),f=el('input',{type:'file',accept:'image/*',hidden:true,onchange:async()=>{const x=f.files[0];f.value='';if(!x)return;try{v.src=await shrink(x);v.pick=x;img.src=v.src;img.hidden=false;img.style.display='block'}catch(e){say('이 사진은 열 수 없습니다. JPG나 PNG 사진으로 해 주세요.',true)}}});return el('div',{},img,f,el('button',{type:'button',class:'btn alt',style:'background:#fff',onclick:()=>f.click()},v.id?'다른 사진으로 바꾸기':'사진 고르기'))};
+const b64=(blob)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+/** 큰 파일은 조각으로 나눠 올림. 올린 파일의 번호를 돌려줌 */
+async function upload(blob,name,tell){
+  const s=await call('eduUploadStart',{name,mime:blob.type,size:blob.size}); if(!s.ok)throw new Error(s.message);
+  let file='';
+  for(let at=0;at<blob.size;at+=s.chunk){
+    tell('올리는 중 '+Math.round(at/blob.size*100)+'%');
+    const r=await call('eduUploadChunk',{upload:s.upload,offset:at,total:blob.size,data:await b64(blob.slice(at,at+s.chunk))});
+    if(!r.ok)throw new Error(r.message); file=r.file||file;
+  }
+  if(!file)throw new Error('파일을 끝까지 올리지 못했습니다. 다시 해 주세요.'); return file;
+}
+function list(kind){
+  const K=KIND[kind]; if(!D.edu)return [el('h1',{},K.title),el('p',{class:'lead'},K.lead),off()];
+  const rows=D.edu[K.key], v=draftOne&&draftOne.of===kind?draftOne:null; let form=null;
+  if(v){
+    const go=el('button',{class:'btn'},'저장');
+    form=el('form',{class:'edit',onsubmit:async(e)=>{
+      e.preventDefault(); if(busy)return; const {of,pick,src,way,id,...o}=v;
+      if(kind==='material'&&!id&&way==='file'&&!pick)return say('파일을 골라 주세요.',true); if(kind==='photo'&&!id&&!pick)return say('사진을 골라 주세요.',true);
+      if(kind!=='material'||way==='file')delete o.link; if(kind==='material'&&id&&way==='file'&&!pick)delete o.link; delete o.file;
+      if(pick&&(kind==='photo'||way==='file')){
+        busy=true;go.disabled=true;
+        try{const blob=kind==='photo'?await(await fetch(src)).blob():pick;const name=kind==='photo'?(o.title||'photo')+'.jpg':pick.name;o.file=await upload(blob,name,(t)=>{go.textContent=t});o.name=name;o.size=blob.size}
+        catch(err){busy=false;go.disabled=false;go.textContent='저장';if(D)say(err.message||'올리지 못했습니다. 다시 해 주세요.',true);return}
+        busy=false;
+      }
+      if(await act(go,'저장하는 중','eduSave',{kind,id,values:o},'저장했습니다. 홈페이지에는 1~2분 안에 반영됩니다.')){draftOne=null;await load()} go.textContent='저장';
+    }},el('h2',{},v.id?K.one+' 고치기':'새 '+K.one),K.form(v),el('div',{style:'display:flex;gap:22px;align-items:center'},go,el('button',{type:'button',class:'link',onclick:()=>{draftOne=null;draw()}},'그만두기')));
+  }
+  const start=(x)=>{draftOne={...K.blank,...(x||{}),of:kind,...(kind==='material'&&x?{way:x.link?'link':'file'}:{})};draw()};
+  return [el('div',{class:'head'},el('h1',{},K.title),!v&&el('button',{class:'btn',onclick:()=>start()},'새 '+K.one+(kind==='event'||kind==='faq'?' 쓰기':' 올리기'))),el('p',{class:'lead'},K.lead),form,!v&&K.top&&K.top(),
+    rows.length?el('div',{class:kind==='photo'?'photos':'',style:kind==='photo'?'':'border-top:2px solid var(--ink)'},rows.map((x)=>{
+      const tag=K.tag(x),acts=[el('button',{class:'link',onclick:()=>start(x)},'고치기'),el('button',{class:'link bad',onclick:async(e)=>{if(confirm('「'+K.name(x)+'」을(를) 지울까요?'+(kind==='photo'||kind==='material'?' 이곳에서 올린 파일은 드라이브 휴지통으로 가고 30일 뒤 사라집니다.':' 되살릴 수 없습니다.'))&&await act(e.target,'지우는 중','eduDelete',{kind,id:x.id},'지웠습니다.'))await load()}},'삭제')];
+      if(kind==='photo'){const img=el('img',{alt:x.title});seen(x.id,img);return el('div',{},img,el('p',{style:'margin-top:10px'},el('b',{},x.title)),el('p',{class:'soft small'},K.meta(x).filter(Boolean).join(', ')),el('div',{class:'acts'},el('span',{class:'tag'+(x.on?' pop':'')},tag),acts))}
+      return el('div',{class:'row'},el('div',{},el('b',{},K.name(x)),' ',tag&&el('span',{class:'tag'},tag),el('div',{class:'soft small'},K.meta(x).filter(Boolean).join(', ')),(x.a||x.text)&&el('p',{class:'body small'},x.a||x.text)),el('div',{style:'display:flex;gap:20px;flex:none'},acts));
+    })):el('p',{class:'empty'},'아직 '+K.one+(kind==='faq'?'이':kind==='event'||kind==='photo'?'이':'가')+' 없습니다.')];
+}
+const pics={}; async function seen(id,img){if(!pics[id]){const r=await call('eduImage',{id});if(!r.ok)return;pics[id]='data:'+r.type+';base64,'+r.image}img.src=pics[id]}
 
 function photo(n,where){
   const k='p'+n, c='c'+n, own=!!D.site[k];
@@ -253,13 +349,13 @@ async function member(btn,m,what){
 }
 function draw(stay){
   if(!D)return; if(tab==='staff'&&!D.staff)tab='words';
-  const y=window.scrollY, fresh=D.applies.filter((a)=>a.state==='미등록').length;
+  const y=window.scrollY, fresh={applies:D.applies.filter((a)=>a.state==='미등록').length,posts:D.edu?D.edu.posts.filter((x)=>x.state==='대기').length:0,comments:D.edu?D.edu.comments.filter((x)=>x.state==='대기').length:0};
   root.replaceChildren(el('div',{id:'app'},el('header',{class:'side'},el('div',{class:'name'},el('span',{},'Super J Worship',el('br'),' 홈페이지 관리')),
-    el('nav',{'aria-label':'관리 메뉴'},Object.entries(TABS).filter(([k])=>k!=='staff'||D.staff).map(([k,[n]])=>el('button',{'aria-current':k===tab?'page':null,onclick:()=>{if(editing&&k!==tab&&!confirm('쓰던 공지를 저장하지 않고 나갈까요?'))return;tab=k;find='';editing=null;draw();document.title=n+', 홈페이지 관리'}},n,k==='applies'&&fresh?el('b',{'aria-label':'미등록 '+fresh+'건'},fresh):null))),
+    el('nav',{'aria-label':'관리 메뉴'},Object.entries(TABS).filter(([k])=>k!=='staff'||D.staff).map(([k,[n]])=>el('button',{'aria-current':k===tab?'page':null,onclick:()=>{if((editing||draftOne)&&k!==tab&&!confirm('쓰던 내용을 저장하지 않고 나갈까요?'))return;tab=k;find='';show='';editing=null;draftOne=null;draw();document.title=n+', 홈페이지 관리'}},n,fresh[k]?el('b',{'aria-label':'새로 온 것 '+fresh[k]+'건'},fresh[k]):null))),
     el('div',{class:'foot'},el('span',{},D.me.name+'님'),el('a',{href:'/',target:'_blank',rel:'noopener'},'홈페이지 열기'),el('button',{class:'link',onclick:out},'로그아웃'))),el('main',{},TABS[tab][1]())));
   bar(); const cur=document.querySelector('nav [aria-current]'); cur.parentElement.scrollLeft=cur.offsetLeft-20; window.scrollTo(0,stay?y:0);
 }
-window.addEventListener('beforeunload',(e)=>{if(Object.keys(draft).length||editing)e.preventDefault()});
+window.addEventListener('beforeunload',(e)=>{if(Object.keys(draft).length||editing||draftOne)e.preventDefault()});
 load();
 </script>
 </body>

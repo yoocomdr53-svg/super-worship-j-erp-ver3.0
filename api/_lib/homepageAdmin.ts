@@ -7,6 +7,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { ApiResult } from './core.js';
+import { EDU_ADMIN, EDU_URL, eduAdmin, eduAdminLoad } from './edu.js';
+import { members, save } from './homepage.js';
 import { ACTIVE, callSheet, deny, handleSession, idOf, mac, nameOf, pinMark, roleOf, same, statusOf, str } from './secure.js';
 
 type Row = Record<string, any>;
@@ -19,7 +21,7 @@ const safe = (v: string) => (/^[=+\-@]/.test(v) ? `'${v}` : v);
 /** 줄바꿈은 살리고 그 밖의 제어 문자는 뺌 */
 const words = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/g, ' ').trim().slice(0, max);
 
-const FLAGS = ['open', 'apply', 'search', 'phoneOpen', 'repOpen', 'fBanner', 'fSubjects', 'fCue', 'fStrip', 'fApply'];
+const FLAGS = ['open', 'apply', 'search', 'phoneOpen', 'repOpen', 'fBanner', 'fSubjects', 'fCue', 'fStrip', 'fApply', 'fStock', 'fChat'];
 /** 글자 수 한도. 홈페이지(homepage/lib/site.js)의 이름과 같아야 함 */
 const TEXTS: Record<string, number> = {
   org: 120, rep: 120, officer: 120, phone: 20, email: 100, keep: 120, pay: 120, refund: 120, start: 30,
@@ -100,22 +102,26 @@ export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<strin
 
     const s = open(b.token);
     if (!s) return deny(401, '다시 로그인해 주세요.', 'expired');
-    const need: Record<string, string[]> = { load: [SETTINGS, 'Notices', 'Students', 'Homepage_Members'], settings: [SETTINGS], photo: [SETTINGS], notice: ['Notices'], noticeDelete: ['Notices'], member: ['Homepage_Members'], perm: [] };
+    const need: Record<string, string[]> = { load: [SETTINGS, 'Notices', 'Students'], settings: [SETTINGS], photo: [SETTINGS], notice: ['Notices'], noticeDelete: ['Notices'], member: [], perm: [], ...Object.fromEntries(EDU_ADMIN.map((k) => [k, []])) };
     if (!Object.hasOwn(need, str(b.do))) return deny(400, '알 수 없는 요청입니다.');
+    // 화면을 열 때는 yoocomdr60 시트도 함께 읽음. 그쪽이 안 되어도 나머지는 쓸 수 있게 함
+    const more = b.do === 'load' ? Promise.all([members(gasUrl).catch(() => null), EDU_URL() ? eduAdminLoad().catch((e) => { console.error('[HomepageAdmin] edu', e.message); return null; }) : null]) : null;
     const d = await read(gasUrl, ['User_Master', 'Menu_Permissions', ...need[b.do]]);
     const me = d.User_Master.find((u) => idOf(u) === s.u);
     if (!me || !ACTIVE.includes(statusOf(me)) || !same(pinMark(me), str(s.p))) return deny(401, '다시 로그인해 주세요.', 'expired');
     if (!allowed(me, d.Menu_Permissions, d.User_Master)) return deny(403, '홈페이지 관리 권한이 없는 계정입니다. 최고 관리자에게 권한을 받아 주세요.', 'perm');
 
+    if (EDU_ADMIN.includes(b.do)) return await eduAdmin(b, { id: idOf(me) });
     switch (b.do) {
       case 'load': {
+        const [people, edu] = await more!;
         const ids = permIds(d.Menu_Permissions, d.User_Master);
         return ok({
           token: issue(me), me: { id: idOf(me), name: nameOf(me), role: roleOf(me), top: isSuper(me) },
           settings: settingsOf(d[SETTINGS]),
           notices: d.Notices.filter((n) => noticeKey(n)).map(showNotice).sort((x, y) => y.date.localeCompare(x.date)),
           applies: d.Students.filter((x) => /^WEB-/.test(str(x['수강생번호']))).map(showApply).reverse().slice(0, 300),
-          members: d.Homepage_Members.filter((m) => str(m['회원번호'])).map(showMember).reverse(),
+          members: (people || []).map(showMember).reverse(), membersFailed: !people, edu, eduOn: !!EDU_URL(),
           staff: isSuper(me) ? d.User_Master.filter((u) => idOf(u) && ACTIVE.includes(statusOf(u))).map((u) => showStaff(u, ids)) : null,
         });
       }
@@ -165,10 +171,10 @@ export async function handleAdmin(b: Row, gasUrl: string, headers?: Record<strin
       }
 
       case 'member': {
-        const m = d.Homepage_Members.find((x) => str(x['회원번호']) && str(x['회원번호']) === str(b.no));
+        const m = (await members(gasUrl)).find((x) => str(x['회원번호']) === str(b.no));
         if (!m) return deny(404, '이미 탈퇴한 회원입니다. 화면을 새로고침해 주세요.');
-        if (b.act === 'delete') await write(gasUrl, 'Homepage_Members', 'delete', { '회원번호': m['회원번호'] });
-        else if (b.act === 'stop' || b.act === 'allow') await write(gasUrl, 'Homepage_Members', 'update', { '회원번호': m['회원번호'], '상태': b.act === 'stop' ? '정지' : '활성' });
+        if (b.act === 'delete') await save(gasUrl, 'delete', { '회원번호': m['회원번호'] });
+        else if (b.act === 'stop' || b.act === 'allow') await save(gasUrl, 'update', { '회원번호': m['회원번호'], '상태': b.act === 'stop' ? '정지' : '활성' });
         else return deny(400, '요청 내용을 확인하세요.');
         return ok();
       }

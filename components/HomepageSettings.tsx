@@ -44,51 +44,6 @@ const korDate = (v: string) => {
 const TODO = ['rep', 'pay', 'refund'];
 const isTodo = (form: Record<string, string>, key: string) => TODO.includes(key) && (!form[key].trim() || form[key].trim() === DEFAULTS[key]);
 
-/** 홈페이지에서 가입한 회원. 비밀번호는 서버가 보내지 않음 */
-const Members: React.FC = () => {
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [word, setWord] = useState('');
-  const [busy, setBusy] = useState('');
-  const load = async () => {
-    const list = await sheetService.fetchTable<any>('Homepage_Members', true);
-    setFailed(!list);
-    if (list) setRows(list.filter(m => m['회원번호']).reverse());
-  };
-  useEffect(() => { load(); }, []);
-  const act = async (m: any, action: 'update' | 'delete') => {
-    const stopped = String(m['상태']) === '정지';
-    if (!window.confirm(action === 'delete' ? `${m['이름']}님의 회원 정보를 지울까요? 되살릴 수 없습니다.` : `${m['이름']}님의 이용을 ${stopped ? '다시 허용' : '정지'}할까요?`)) return;
-    setBusy(m['회원번호']);
-    const ok = await sheetService.sendAction('Homepage_Members', action, action === 'delete' ? { '회원번호': m['회원번호'] } : { '회원번호': m['회원번호'], '상태': stopped ? '활성' : '정지' });
-    if (!ok) window.alert('저장하지 못했습니다. 잠시 뒤 다시 해 주세요.');
-    await load();
-    setBusy('');
-  };
-  const text = (v: unknown) => String(v ?? '').replace(/^'/, '');
-  const view = (rows || []).filter(m => !word.trim() || ['이름', '아이디', '이메일', '휴대폰'].some(k => text(m[k]).toLowerCase().includes(word.trim().toLowerCase())));
-  return (
-    <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 className="text-lg font-bold text-slate-800">홈페이지 회원 {rows ? `${rows.length}명` : ''}</h2>
-        {!!rows?.length && <input type="search" aria-label="회원 찾기" placeholder="이름, 아이디, 연락처" value={word} onChange={e => setWord(e.target.value)} className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500" />}
-      </div>
-      {failed ? <p className="text-sm text-slate-500">회원 목록을 불러오지 못했습니다. <button type="button" onClick={load} className="font-bold text-blue-600 underline">다시 불러오기</button></p>
-        : !rows ? <p className="text-sm text-slate-500">회원 목록을 불러오는 중입니다.</p>
-        : !rows.length ? <p className="text-sm text-slate-500">아직 가입한 회원이 없습니다.</p>
-        : <div className="overflow-x-auto"><table className="w-full text-sm text-left whitespace-nowrap">
-            <thead className="text-slate-500 border-b border-slate-200"><tr>{['이름', '아이디', '휴대폰', '이메일', '가입일', '상태', ''].map(h => <th key={h} className="py-2 pr-4 font-bold">{h}</th>)}</tr></thead>
-            <tbody>{view.map(m => { const stopped = String(m['상태']) === '정지'; return (
-              <tr key={m['회원번호']} className="border-b border-slate-100">
-                <td className="py-3 pr-4 font-bold text-slate-800">{text(m['이름'])}</td><td className="pr-4">{text(m['아이디'])}</td><td className="pr-4">{text(m['휴대폰'])}</td><td className="pr-4">{text(m['이메일'])}</td><td className="pr-4">{text(m['가입일']).slice(0, 10)}</td>
-                <td className={`pr-4 font-bold ${stopped ? 'text-rose-600' : 'text-emerald-600'}`}>{stopped ? '정지' : '이용 중'}</td>
-                <td className="text-right"><button type="button" disabled={!!busy} onClick={() => act(m, 'update')} className="px-3 py-1.5 rounded-lg bg-slate-100 font-bold text-slate-600 disabled:opacity-50">{stopped ? '정지 풀기' : '이용 정지'}</button> <button type="button" disabled={!!busy} onClick={() => act(m, 'delete')} className="px-3 py-1.5 rounded-lg bg-rose-50 font-bold text-rose-600 disabled:opacity-50">삭제</button></td>
-              </tr>); })}</tbody>
-          </table></div>}
-    </div>
-  );
-};
-
 const HomepageSettings: React.FC = () => {
   const [form, setForm] = useState<Record<string, string>>(DEFAULTS);
   const [loading, setLoading] = useState(true);
@@ -190,7 +145,13 @@ const HomepageSettings: React.FC = () => {
         <p role="status" className={`flex items-center gap-2 text-sm font-bold ${message?.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{message && <>{message.ok ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{message.text}</>}</p>
       </div>
     </form>
-    <Members />
+    <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 className="text-lg font-bold text-slate-800">회원, 게시판, 자료실, 갤러리, 일정, 챗봇</h2>
+        <p className="text-sm text-slate-500 mt-1">홈페이지 관리 페이지에서 관리합니다. ERP 아이디로 로그인하세요.</p>
+      </div>
+      <a href={`${HOMEPAGE_URL}/admin`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700">홈페이지 관리 열기 <ExternalLink size={16} /></a>
+    </div>
     </div>
   );
 };

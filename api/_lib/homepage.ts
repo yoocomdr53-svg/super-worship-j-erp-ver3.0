@@ -3,12 +3,13 @@
  *  GET            공개 설정과 홈페이지에 올린 공지
  *  POST {op}      apply(수강 신청), check, join, login, me, update, password, leave, forgot, reset
  *
- * 회원은 'Homepage_Members' 시트에 저장하고, 비밀번호는 되돌릴 수 없게 암호화(scrypt)합니다.
+ * 회원은 yoocomdr60 시트의 '회원관리'에 저장하고(연결 전에는 ERP 시트의 Homepage_Members), 비밀번호는 되돌릴 수 없게 암호화(scrypt)합니다.
  * ERP 직원 계정(User_Master)과는 완전히 따로입니다.
  */
 import { randomBytes, scrypt } from 'node:crypto';
 import type { ApiResult } from './core.js';
 import { addFail, callSheet, deny, mac, noFormula, recent, same, str } from './secure.js';
+import { EDU_URL, eduRead, eduWrite, handleEdu, T } from './edu.js';
 
 type Row = Record<string, any>;
 const MEMBERS = 'Homepage_Members';
@@ -33,12 +34,44 @@ const mark = (m: Row) => mac(`mpw:${str(m['비밀번호'])}`).slice(0, 16);
 const issue = (m: Row) => pack('member', { m: str(m['회원번호']), p: mark(m), e: Date.now() + TOKEN_MS });
 const show = (m: Row) => ({ id: str(m['아이디']), name: plain(m['이름']), email: plain(m['이메일']), phone: str(m['휴대폰']), joined: str(m['가입일']).slice(0, 10), sms: str(m['문자수신']) === '동의', mail: str(m['이메일수신']) === '동의' });
 
-const members = async (gasUrl: string): Promise<Row[]> => {
+/** 회원관리 탭의 칸 이름 ↔ 이 파일에서 쓰는 이름 */
+const fromEdu = (m: Row): Row => ({ ...m, '휴대폰': m['휴대폰번호'], '상태': str(m['회원상태']) === '정상' ? '활성' : '정지' });
+const toEdu = (m: Row): Row => {
+  const { '회원번호': _n, '휴대폰': phone, '상태': st, ...o } = m;
+  for (const k of Object.keys(o)) o[k] = plain(o[k]);
+  return { ...o, ...(phone !== undefined ? { '휴대폰번호': plain(phone) } : {}), ...(st !== undefined ? { '회원상태': st === '활성' ? '정상' : '정지' } : {}) };
+};
+const oldMembers = async (gasUrl: string): Promise<Row[]> => {
   const d = await callSheet(gasUrl, { sheets: [MEMBERS] });
   if (!Array.isArray(d?.[MEMBERS])) throw new Error('members read failed');
   return d[MEMBERS].filter((m: Row) => str(m['회원번호']));
 };
-const save = async (gasUrl: string, action: 'create' | 'update' | 'delete', data: Row) => {
+let moved = false;
+/** ERP 시트에 남은 회원을 yoocomdr60 으로 옮김. 옮긴 것을 확인한 뒤에만 예전 줄을 지움 */
+async function moveMembers(gasUrl: string, now: Row[]): Promise<boolean> {
+  const old = await oldMembers(gasUrl);
+  for (const m of old) {
+    const no = str(m['회원번호']);
+    if (!now.some((x) => str(x['회원번호']) === no || str(x['아이디']) === str(m['아이디']))) await eduWrite(T.member, 'add', no, { ...toEdu(m), '권한': '회원' });
+  }
+  if (old.length) {
+    const check = (await eduRead([T.member]))[T.member];
+    for (const m of old) if (check.some((x) => str(x['회원번호']) === str(m['회원번호']) && str(x['비밀번호']) === str(m['비밀번호']))) await callSheet(gasUrl, { action: 'delete', sheetName: MEMBERS, sheet: MEMBERS, data: { '회원번호': m['회원번호'] } });
+  }
+  moved = true;
+  return old.length > 0;
+}
+export const members = async (gasUrl: string): Promise<Row[]> => {
+  if (!EDU_URL()) return oldMembers(gasUrl);
+  let rows = (await eduRead([T.member]))[T.member];
+  if (!moved && await moveMembers(gasUrl, rows)) rows = (await eduRead([T.member]))[T.member];
+  return rows.filter((m) => str(m['회원번호'])).map(fromEdu);
+};
+export const save = async (gasUrl: string, action: 'create' | 'update' | 'delete', data: Row) => {
+  if (EDU_URL()) {
+    if (!(await eduWrite(T.member, action === 'create' ? 'add' : action, str(data['회원번호']), action === 'delete' ? {} : { ...toEdu(data), ...(action === 'create' ? { '권한': '회원' } : {}) }))) throw new Error('member not found');
+    return;
+  }
   const out = await callSheet(gasUrl, { action, sheetName: MEMBERS, sheet: MEMBERS, data });
   if (!['success', 'deleted'].includes(out?.result)) throw new Error('member write failed');
 };
@@ -72,7 +105,8 @@ export const publicNotices = (rows: Row[]) => rows
   })
   .sort((a, b) => Number(b.top) - Number(a.top) || b.date.localeCompare(a.date)).slice(0, 200);
 
-export async function handleHomepage(method: string, b: Row, gasUrl: string, notifyJoin: (name: string) => Promise<unknown>): Promise<ApiResult> {
+export async function handleHomepage(method: string, b: Row, gasUrl: string, notifyJoin: (name: string) => Promise<unknown>, notify: (text: string[]) => Promise<unknown>): Promise<ApiResult> {
+  if (method === 'POST' && b.op === 'edu') return handleEdu(b, gasUrl, /^[\da-f.:]{3,45}$/i.test(str(b.ip)) ? str(b.ip) : 'local', () => (b.token ? signedIn(gasUrl, b.token) : Promise.resolve(null)), notify);
   try {
     if (method === 'GET') {
       const data = await callSheet(gasUrl, { sheets: ['Homepage_Settings', 'Notices'] }, 20000);
@@ -118,6 +152,7 @@ export async function handleHomepage(method: string, b: Row, gasUrl: string, not
         const m = (await members(gasUrl)).find((x) => str(x['아이디']) === id || plain(x['이메일']).toLowerCase() === id);
         if (!(await matches(pw, str(m?.['비밀번호']))) || !m) { addFail(key); return deny(401, '아이디 또는 비밀번호가 맞지 않습니다.'); }
         if (str(m['상태']) !== '활성') return deny(403, '이용이 정지된 계정입니다. 교육원에 문의해 주세요.');
+        if (EDU_URL()) await eduWrite(T.member, 'update', str(m['회원번호']), { '마지막 로그인 시간': kst() }).catch(() => null);
         return ok({ token: issue(m), user: show(m) });
       }
 

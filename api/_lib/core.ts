@@ -11,6 +11,9 @@
 import { gzipSync } from 'node:zlib';
 import { handleHomepage } from './homepage.js';
 import { handleAdmin } from './homepageAdmin.js';
+import { EDU_URL, eduHash } from './edu.js';
+
+const HOMEPAGE = 'https://super-j-worship.vercel.app';
 import { callSheet, handleSession, handleSheet, session } from './secure.js';
 
 const DEFAULT_GAS_URL =
@@ -269,11 +272,11 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
 
   switch (route) {
     case 'health':
-      return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY, telegram: !!botToken() } };
+      return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY, telegram: !!botToken(), edu: !!EDU_URL(), eduHash: eduHash() } };
 
     case 'homepage':
       if (method === 'POST' && b.op === 'admin') return handleAdmin(b, gasUrl, ctx.headers);
-      return handleHomepage(method, b, gasUrl, (name) => sendTelegram(`<b>[홈페이지 회원가입]</b>\n👤 이름: ${field(name)}\n⏰ 시간: ${nowKst()}`));
+      return handleHomepage(method, b, gasUrl, (name) => sendTelegram(`<b>[홈페이지 회원가입]</b>\n👤 이름: ${field(name)}\n⏰ 시간: ${nowKst()}`), (t) => sendTelegram(`<b>[${t[0]}]</b>\n${t.slice(1).map((x) => field(x, 150)).join('\n')}\n🔗 ${HOMEPAGE}/admin\n⏰ 시간: ${nowKst()}`));
 
     case 'session':
     case 'sheet': {

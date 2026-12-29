@@ -21,6 +21,12 @@
     },
     "api/photo.js": {
       "maxDuration": 30
+    },
+    "api/edu.js": {
+      "maxDuration": 60
+    },
+    "api/file.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -47,7 +53,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         }
       ]
     },
