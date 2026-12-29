@@ -8,9 +8,10 @@ import koLocale from '@fullcalendar/core/locales/ko';
 import { ChevronLeft, ChevronRight, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-import { CALENDAR_SHEET, CalEvent, KINDS, addDays, addMinutes, colorOf, daysBetween, expand, fromRow, sayDay, shiftRepeat, sayWhen, stamp, toRow, ymd } from '../calendarData';
+import { CALENDAR_SHEET, CalEvent, DayCount, KINDS, addDays, addMinutes, colorOf, countByDay, daysBetween, expand, fromRow, sayDay, shiftRepeat, sayWhen, stamp, toRow, ymd } from '../calendarData';
 import MiniCalendar from '../components/MiniCalendar';
 import EventForm from '../components/EventForm';
+import DayPeople from '../components/DayPeople';
 
 const VIEWS = [['dayGridMonth', '월'], ['timeGridWeek', '주'], ['timeGridDay', '일'], ['listMonth', '목록']] as const;
 const DAYS = '일월화수목금토';
@@ -20,11 +21,15 @@ const STYLE = `
 .erp-cal .fc-daygrid-day-number{padding:6px 8px;color:#334155;font-weight:600}
 .erp-cal .fc-day-sun .fc-col-header-cell-cushion,.erp-cal .fc-day-sun .fc-daygrid-day-number{color:#be123c}
 .erp-cal .fc-day-sat .fc-col-header-cell-cushion,.erp-cal .fc-day-sat .fc-daygrid-day-number{color:#1d4ed8}
-.erp-cal .fc-day-today .fc-daygrid-day-number{background:#2563eb;color:#fff;border-radius:999px;min-width:28px;text-align:center;padding:3px 7px;margin:3px}
+.erp-cal .fc-dayGridMonth-view .fc-daygrid-day-number{width:100%;display:flex;flex-direction:row-reverse;align-items:flex-start;justify-content:space-between;gap:4px;padding:5px 5px 5px 4px;text-decoration:none}
+.erp-cal .fc-dayGridMonth-view .fc-day-today .day-n{background:#2563eb;color:#fff;border-radius:999px;min-width:26px;text-align:center;padding:1px 6px}
+.day-c{display:inline-flex;flex-wrap:wrap;gap:3px;border:0;background:none;padding:0;cursor:pointer;font-weight:700;font-size:12px;line-height:20px;border-radius:5px}
+.day-c b{padding:0 6px;border-radius:5px;white-space:nowrap;font-weight:700}.day-c .ap{background:#d1fae5;color:#065f46}.day-c .le{background:#fef3c7;color:#854d0e}.day-c:hover b{filter:brightness(.94)}
+.erp-cal .fc-timegrid .day-c,.erp-cal .fc-col-header-cell .day-c{justify-content:center;margin-top:3px}
 .erp-cal .fc-dayGridMonth-view .fc-daygrid-day-frame{min-height:112px}.erp-cal .fc-timegrid .fc-daygrid-day-top{display:none}
 .erp-cal .fc-event{cursor:pointer}.erp-cal .fc-daygrid-event{font-size:13px;border-radius:5px;padding:1px 3px}
 .erp-cal .fc-daygrid-block-event .fc-event-title{font-weight:600;padding:0 4px}.erp-cal .fc-daygrid-event-dot{border-width:4.5px}
-.erp-cal .fc-daygrid-dot-event{align-items:flex-start}.erp-cal .fc-daygrid-event-dot{margin-top:6px}.erp-cal .fc-daygrid-dot-event .fc-event-title{font-weight:600;color:#0f172a;white-space:normal;word-break:break-all;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.erp-cal .fc-daygrid-dot-event .fc-event-time{color:#475569}
+.erp-cal .fc-daygrid-dot-event{align-items:flex-start}.erp-cal .fc-daygrid-event-dot{margin-top:6px}.erp-cal .fc-daygrid-dot-event .fc-event-title{font-weight:600;color:#0f172a;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.erp-cal .fc-daygrid-dot-event .fc-event-time{color:#475569}
 .erp-cal .fc-timegrid-slot{height:26px}.erp-cal .fc-timegrid-slot-label-cushion,.erp-cal .fc-timegrid-axis-cushion{font-size:12.5px;color:#64748b}
 .erp-cal .fc-timegrid-event{border-radius:6px;padding:2px 3px;box-shadow:0 0 0 1px #fff}.erp-cal .fc-timegrid-event .fc-event-title{font-weight:700}
 .erp-cal .fc-timegrid-event .fc-event-main{container-type:inline-size;padding:0}.ev-wide{display:none}.ev-narrow{font-size:10.5px;letter-spacing:-.05em}@container (min-width:76px){.ev-wide{display:block}.ev-narrow{display:none}}
@@ -32,11 +37,14 @@ const STYLE = `
 .erp-cal .fc-daygrid-more-link{font-weight:700;color:#1d4ed8;font-size:13px}
 .erp-cal .fc-list-day-cushion{text-align:left;font-weight:700;background:#f1f5f9;padding:10px 16px}.erp-cal .fc-list-event td{padding:12px 16px}.erp-cal .fc-list-event-title{font-weight:600;color:#0f172a}
 .erp-cal .fc-popover{z-index:60;border-radius:12px;overflow:hidden}.erp-cal .fc-highlight{background:#bfdbfe}
-@media(max-width:640px){.erp-cal .fc-dayGridMonth-view .fc-daygrid-day-frame{min-height:74px}.erp-cal{font-size:12.5px}.erp-cal .fc-daygrid-event{font-size:11px}.erp-cal .fc-daygrid-dot-event .fc-event-time{display:none}.erp-cal .fc-timegrid-event{font-size:11px}}
+@media(max-width:640px){.erp-cal .fc-dayGridMonth-view .fc-daygrid-day-number{flex-direction:column;align-items:flex-end;gap:2px;padding:4px 3px}.erp-cal .day-c{font-size:10.5px;line-height:16px;justify-content:flex-end;gap:2px}.erp-cal .day-c b{padding:0 3px}.erp-cal .fc-dayGridMonth-view .fc-daygrid-day-frame{min-height:74px}.erp-cal{font-size:12.5px}.erp-cal .fc-daygrid-event{font-size:11px}.erp-cal .fc-daygrid-dot-event .fc-event-time{display:none}.erp-cal .fc-timegrid-event{font-size:11px}}
 `;
 
 type Pending = CalEvent | null; // null 은 삭제
-const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = ({ user }) => {
+const Calendar: React.FC<{ user?: { name?: string; email?: string } | null; canSee: (menu: string) => boolean }> = ({ user, canSee }) => {
+  const [counts, setCounts] = useState<Record<string, DayCount>>({});
+  const [showCount, setShowCount] = useState({ apply: true, lead: true });
+  const [people, setPeople] = useState('');
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(0);
@@ -65,6 +73,24 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
   };
   useEffect(() => { fetchEvents(true); }, []);
   useAutoRefresh(fetchEvents, [CALENDAR_SHEET]);
+  /** 접수와 상담 인원. 일정과 따로 읽어, 이쪽이 늦거나 안 되어도 달력은 쓸 수 있게 함 */
+  const fetchCounts = async (force: boolean | string[] = false) => {
+    if (!sheetService.isConnected()) return;
+    try {
+      const d = await sheetService.fetchMultiple(['Students', 'Leads'], force);
+      if (Array.isArray(d?.Students) && Array.isArray(d?.Leads)) setCounts(countByDay(d.Students, d.Leads));
+    } catch (e) { console.error('Calendar count error:', e); }
+  };
+  useEffect(() => { fetchCounts(true); }, []);
+  useAutoRefresh(fetchCounts, ['Students', 'Leads']);
+  const countOf = (day: string) => { const c = counts[day]; return { apply: showCount.apply && c ? c.apply.length : 0, lead: showCount.lead && c ? c.lead.length : 0 }; };
+  const badge = (day: string) => {
+    const { apply, lead } = countOf(day);
+    if (!apply && !lead) return null;
+    const said = [apply && `접수 ${apply}명`, lead && `상담 ${lead}명`].filter(Boolean).join(', ');
+    return <button type="button" className="day-c" aria-label={`${sayDay(day)} ${said}`} title={`${said}. 누르면 명단이 나옵니다.`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPeople(day); }}>{apply > 0 && <b className="ap">접수 {apply}</b>}{lead > 0 && <b className="le">상담 {lead}</b>}</button>;
+  };
+  const total = (kind: 'apply' | 'lead') => Object.entries(counts).reduce((n, [d, c]) => n + (d >= range.from && d < range.to ? c[kind].length : 0), 0);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.bad ? 9000 : 6000); return () => clearTimeout(t); }, [notice]);
 
   /** 화면을 먼저 바꾸고 뒤에서 저장. 하나라도 저장하지 못하면 모두 원래대로 돌려놓음 */
@@ -146,7 +172,7 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
           <div role="group" aria-label="보기" className="flex bg-white border border-slate-300 rounded-xl p-1">
             {VIEWS.map(([id, name]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => toView(id)} className={`px-3.5 py-1.5 rounded-lg text-sm font-bold ${view === id ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{name}</button>)}
           </div>
-          <button type="button" onClick={() => fetchEvents(true)} aria-label="새로고침" className="p-2.5 bg-white border border-slate-300 rounded-xl text-slate-600 hover:bg-slate-50"><RefreshCw size={18} /></button>
+          <button type="button" onClick={() => { fetchEvents(true); fetchCounts(true); }} aria-label="새로고침" className="p-2.5 bg-white border border-slate-300 rounded-xl text-slate-600 hover:bg-slate-50"><RefreshCw size={18} /></button>
           <button type="button" onClick={writeNew} className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 text-white rounded-xl font-bold text-sm hover:bg-blue-700"><Plus size={18} />일정 등록</button>
         </div>
       </div>
@@ -164,6 +190,14 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
                 </label>
               ))}
             </div>
+            <h2 className="font-bold text-slate-800 mt-4 pt-4 border-t border-slate-200">접수와 상담</h2>
+            <p className="text-xs text-slate-500 mb-1">{range.title}</p>
+            {([['apply', '접수', '#059669', 'bg-emerald-600'], ['lead', '상담', '#d97706', 'bg-amber-500']] as const).map(([k, name, color, dot]) => (
+              <label key={k} className="flex items-center gap-2 py-1.5 text-sm font-bold text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={showCount[k]} onChange={() => setShowCount((s) => ({ ...s, [k]: !s[k] }))} className="w-4 h-4" style={{ accentColor: color }} />
+                <i className={`w-2.5 h-2.5 rounded-sm ${dot}`} />{name} 인원<span className="ml-auto text-slate-900">{total(k)}명</span>
+              </label>
+            ))}
             <p className="text-xs leading-relaxed text-slate-500 mt-3 break-keep">빈 곳을 끌면 새 일정을, 일정을 끌면 날짜와 시간을 옮깁니다. 휴대폰에서는 길게 누른 뒤 끄세요.</p>
           </section>
         </aside>
@@ -193,8 +227,8 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
             slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             allDayText="종일"
-            dayHeaderContent={(a) => (a.view.type === 'dayGridMonth' ? DAYS[a.date.getDay()] : a.view.type === 'listMonth' ? sayDay(ymd(a.date)) : `${a.date.getDate()}일 (${DAYS[a.date.getDay()]})`)}
-            dayCellContent={(a) => (a.view.type === 'dayGridMonth' ? String(a.date.getDate()) : '')}
+            dayHeaderContent={(a) => (a.view.type === 'dayGridMonth' ? DAYS[a.date.getDay()] : a.view.type === 'listMonth' ? <span className="inline-flex items-center gap-3">{sayDay(ymd(a.date))}{badge(ymd(a.date))}</span> : <span className="flex flex-col items-center"><span>{a.date.getDate()}일 ({DAYS[a.date.getDay()]})</span>{badge(ymd(a.date))}</span>)}
+            dayCellContent={(a) => (a.view.type === 'dayGridMonth' ? <><span className="day-n">{a.date.getDate()}</span>{badge(ymd(a.date))}</> : '')}
             /* 끌어서 옮기기, 길이 바꾸기, 빈 곳 끌어 등록 */
             editable
             eventResizableFromStart
@@ -207,7 +241,7 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
             selectMirror
             selectMinDistance={6}
             select={(i) => { api().unselect(); i.allDay ? write(ymd(i.start), addDays(ymd(i.end), -1), true) : write(stamp(i.start), stamp(i.end), false); }}
-            dateClick={(i) => { if (view === 'dayGridMonth') write(`${ymd(i.date)}T10:00`, `${ymd(i.date)}T11:00`, false); else if (i.allDay) write(ymd(i.date), ymd(i.date), true); else write(stamp(i.date), addMinutes(stamp(i.date), 60), false); }}
+            dateClick={(i) => { if ((i.jsEvent.target as Element)?.closest?.('.day-c')) return; if (view === 'dayGridMonth') write(`${ymd(i.date)}T10:00`, `${ymd(i.date)}T11:00`, false); else if (i.allDay) write(ymd(i.date), ymd(i.date), true); else write(stamp(i.date), addMinutes(stamp(i.date), 60), false); }}
             eventClick={(i) => { i.jsEvent.preventDefault(); const e = now.current.find((x) => x.id === i.event.extendedProps.src); if (e) setForm({ value: e, isNew: false, day: i.event.extendedProps.day }); }}
             /* 목록 */
             listDaySideFormat={false}
@@ -228,6 +262,7 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
           onSave={(e) => { setForm(null); if (form.from) return commit([{ id: form.from.id, next: { ...form.from, skip: [...form.from.skip, form.day!] } }, { id: e.id, next: e }], `${sayDay(form.day!)} 일정만 따로 저장했습니다.`); commit([{ id: e.id, next: e }], form.isNew ? `'${e.title}' 일정을 등록했습니다.` : `'${e.title}' 일정을 저장했습니다.`, !form.isNew); }}
           onDelete={() => { setForm(null); commit([{ id: form.value.id, next: null }], `'${form.value.title}' 일정을 삭제했습니다.`); }} />
       )}
+      {people && <DayPeople day={people} count={{ apply: showCount.apply ? counts[people]?.apply || [] : [], lead: showCount.lead ? counts[people]?.lead || [] : [] }} canSee={canSee} onClose={() => setPeople('')} />}
       {ask && (() => {
         const done = (go?: () => void) => { ask.undo(); setAsk(null); go?.(); };
         const big = 'w-full px-5 py-3.5 rounded-xl font-bold text-left';

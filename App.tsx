@@ -294,6 +294,13 @@ const Layout = ({ children, user, onLogout, permissions }: { children?: React.Re
   );
 };
 
+/** ProtectedRoute 와 같은 규칙 */
+const canUse = (menuId: string, user: User | null, permissions: MenuPermission[]) => {
+  if (!user) return false;
+  const p = permissions.find((x) => x.menuId === menuId);
+  return p ? user.role === 'SuperAdmin' || p.allowedUserIds.includes(user.email) : !!MENU_ITEMS.find((m) => m.id === menuId)?.defaultRoles.includes(user.role);
+};
+
 const ProtectedRoute: React.FC<{ children: React.ReactNode, menuId: string, user: User | null, permissions: MenuPermission[] }> = ({ children, menuId, user, permissions }) => {
   const isExternalBoard = menuId === 'photo_capture_window' || menuId === 'status_board' || menuId === 'attendance_board';
   
@@ -618,7 +625,7 @@ const App: React.FC = () => {
                 <Route path="/photo-capture-window" element={<ProtectedRoute menuId="photo_capture_window" user={user} permissions={permissions}><PhotoCaptureWindow /></ProtectedRoute>} />
                 <Route path="/" element={<ProtectedRoute menuId="dashboard" user={user} permissions={permissions}><Dashboard user={user} permissions={permissions} menuItems={MENU_ITEMS} /></ProtectedRoute>} />
                 <Route path="/approvals" element={<ProtectedRoute menuId="approvals" user={user} permissions={permissions}><Approvals user={user} /></ProtectedRoute>} />
-                <Route path="/calendar" element={<ProtectedRoute menuId="calendar" user={user} permissions={permissions}><Calendar user={user} /></ProtectedRoute>} />
+                <Route path="/calendar" element={<ProtectedRoute menuId="calendar" user={user} permissions={permissions}><Calendar user={user} canSee={(menu) => canUse(menu, user, permissions)} /></ProtectedRoute>} />
                 <Route path="/leads" element={<ProtectedRoute menuId="leads" user={user} permissions={permissions}><Leads /></ProtectedRoute>} />
                 <Route path="/students" element={<ProtectedRoute menuId="students" user={user} permissions={permissions}><Students /></ProtectedRoute>} />
                 <Route path="/registrations" element={<ProtectedRoute menuId="registrations" user={user} permissions={permissions}><Registrations user={user} /></ProtectedRoute>} />

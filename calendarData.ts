@@ -84,6 +84,17 @@ export const toRow = (e: CalEvent) => {
   return { '일정ID': e.id, '일정명': q(e.title), '시작': q(e.start.replace('T', ' ')), '종료': q(e.end.replace('T', ' ')), '종일': e.allDay ? 'Y' : 'N', '분류': e.kind, '장소': q(e.place), '메모': q(e.memo), '작성자': q(e.by), '반복요일': e.repeat, '반복종료': q(e.repeat && e.until), '반복제외': q(e.repeat ? e.skip.join(', ') : ''), '수정일시': q(stamp(new Date()).replace('T', ' ')) };
 };
 
+/** 날짜별 접수(수강생관리)와 상담(CRM관리) */
+export interface Person { name: string; info: string; state: string }
+export interface DayCount { apply: Person[]; lead: Person[] }
+export const countByDay = (students: Record<string, unknown>[], leads: Record<string, unknown>[]): Record<string, DayCount> => {
+  const out: Record<string, DayCount> = {};
+  const put = (kind: keyof DayCount, day: string, p: Person) => { if (day && p.name) (out[day] ||= { apply: [], lead: [] })[kind].push(p); };
+  students.forEach((r) => put('apply', readAt(r['등록일'], true), { name: text(r['성명'] || r['이름']), info: text(r['수강과목']) || text(r['수강명칭']), state: text(r['상태']) || '미등록' }));
+  leads.forEach((r) => put('lead', readAt(r['등록일'], true), { name: text(r['이름'] || r['성명']), info: text(r['유입경로']), state: text(r['상태']) || '신규' }));
+  return out;
+};
+
 /** 비교용 구간 [처음, 끝) */
 const span = (e: Pick<CalEvent, 'allDay' | 'start' | 'end'>) => (e.allDay ? [`${e.start}T00:00`, `${addDays(e.end, 1)}T00:00`] : [e.start, e.end]);
 export const overlaps = (a: Pick<CalEvent, 'allDay' | 'start' | 'end'>, b: CalEvent) => { const [s, e] = span(a), [s2, e2] = span(b); return s < e2 && s2 < e; };
