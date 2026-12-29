@@ -31,6 +31,8 @@ import { sheetService } from '../sheetService';
 import { notifyTelegram } from '../telegramNotify';
 import { MOCK_LEADS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import DayFilterBar, { useDayFilter } from '../components/DayFilterBar';
+import { dayOf } from '../calendarData';
 import LeadBoard, { STAGES, showPhone, stageOf, toward } from '../components/LeadBoard';
 
 const Leads: React.FC = () => {
@@ -91,7 +93,7 @@ const Leads: React.FC = () => {
               source: findValue(["유입경로", "경로", "source", "유입", "상담경로"]),
               notes: findValue(["상담메모", "메모", "내용", "상담내용", "notes", "상담내용기록"]),
               status: (statusVal || LeadStatus.NEW) as LeadStatus,
-              createdAt: findValue(["등록일", "생성일", "날짜", "createdAt", "상담일"]) || new Date().toISOString().split('T')[0]
+              createdAt: dayOf(findValue(["등록일", "생성일", "날짜", "createdAt", "상담일"])) || new Date().toISOString().split('T')[0]
             };
           }).filter(l => l.name || l.phone); // 최소한 이름이나 전화번호가 있는 유효 데이터만 필터링
           
@@ -259,7 +261,9 @@ const Leads: React.FC = () => {
   const sources = [...new Set(leads.map(l => l.source).filter(Boolean))].sort();
   const digits = searchTerm.replace(/\D/g, '');
 
-  const filteredLeads = leads.filter(l => !sourceFilter || l.source === sourceFilter).filter(l => 
+  const { day: onlyDay, clear: showAll } = useDayFilter();
+  const dayLeads = onlyDay ? leads.filter(l => l.name && l.createdAt === onlyDay) : leads;
+  const filteredLeads = dayLeads.filter(l => !sourceFilter || l.source === sourceFilter).filter(l => 
     (l.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
     (l.phone || '').includes(searchTerm) || (digits.length > 2 && showPhone(l.phone).replace(/\D/g, '').includes(digits)) ||
     (l.notes || '').toLowerCase().includes(searchTerm.toLowerCase())
@@ -354,6 +358,7 @@ const Leads: React.FC = () => {
         </div>
       </div>
 
+      <DayFilterBar day={onlyDay} what="등록한 상담" count={dayLeads.length} onClear={showAll} />
       <div className="flex flex-col sm:flex-row gap-3">
       <div className="relative flex-1">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
@@ -375,7 +380,7 @@ const Leads: React.FC = () => {
         <LeadBoard
           leads={filteredLeads}
           saving={saving}
-          filtered={!!searchTerm || !!sourceFilter}
+          filtered={!!searchTerm || !!sourceFilter || !!onlyDay}
           onMove={moveLead}
           onEdit={(lead) => openForm(lead)}
           onDelete={setDeleteConfirmId}

@@ -5,6 +5,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import koLocale from '@fullcalendar/core/locales/ko';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -53,7 +54,9 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null; canS
   const [ask, setAsk] = useState<{ e: CalEvent; one: CalEvent; all: CalEvent; undo: () => void } | null>(null); // 반복 일정을 끌었을 때
   const [notice, setNotice] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
   const [view, setView] = useState<string>(() => (window.innerWidth < 768 ? 'listMonth' : 'dayGridMonth'));
-  const [range, setRange] = useState({ title: '', from: '', to: '', date: ymd(new Date()) });
+  const [params] = useSearchParams();
+  const [firstDay] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date')! : ymd(new Date()))); // 명단에서 돌아오면 보던 달로
+  const [range, setRange] = useState({ title: '', from: '', to: '', date: firstDay });
   const cal = useRef<FullCalendar>(null), now = useRef<CalEvent[]>([]);
   const askDay = useRef('');
   const pending = useRef<Record<string, Pending>>({}); // 저장 중인 일정을 자동 새로고침이 되돌려 놓지 않게 함
@@ -208,6 +211,7 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null; canS
             plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
             locale={koLocale}
             initialView={view}
+            initialDate={firstDay}
             headerToolbar={false}
             height={view === 'dayGridMonth' ? 'auto' : view === 'listMonth' ? 'auto' : 720}
             events={items}

@@ -44,6 +44,12 @@ const readAt = (v: unknown, allDay: boolean): string => {
   const day = `${m[1]}-${two(+m[2])}-${two(+m[3])}`;
   return allDay ? day : `${day}T${two(+(m[4] || 0))}:${m[5] || '00'}`;
 };
+/** 시트의 날짜 값을 한국 날짜 YYYY-MM-DD 로. 읽을 수 없으면 '' */
+export const dayOf = (v: unknown): string => {
+  const s = String(v ?? '').trim().replace(/^'/, '');
+  if (/T.*Z$/.test(s) && !Number.isNaN(Date.parse(s))) return new Date(s).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  return readAt(s, true);
+};
 const text = (v: unknown) => String(v ?? '').replace(/^'/, '').trim();
 
 const DAYS = '일월화수목금토';
@@ -90,8 +96,8 @@ export interface DayCount { apply: Person[]; lead: Person[] }
 export const countByDay = (students: Record<string, unknown>[], leads: Record<string, unknown>[]): Record<string, DayCount> => {
   const out: Record<string, DayCount> = {};
   const put = (kind: keyof DayCount, day: string, p: Person) => { if (day && p.name) (out[day] ||= { apply: [], lead: [] })[kind].push(p); };
-  students.forEach((r) => put('apply', readAt(r['등록일'], true), { name: text(r['성명'] || r['이름']), info: text(r['수강과목']) || text(r['수강명칭']), state: text(r['상태']) || '미등록' }));
-  leads.forEach((r) => put('lead', readAt(r['등록일'], true), { name: text(r['이름'] || r['성명']), info: text(r['유입경로']), state: text(r['상태']) || '신규' }));
+  students.forEach((r) => put('apply', dayOf(r['등록일']), { name: text(r['성명'] || r['이름']), info: text(r['수강과목']) || text(r['수강명칭']), state: text(r['상태']) || '미등록' }));
+  leads.forEach((r) => put('lead', dayOf(r['등록일']), { name: text(r['이름'] || r['성명']), info: text(r['유입경로']), state: text(r['상태']) || '신규' }));
   return out;
 };
 

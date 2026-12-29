@@ -1,6 +1,8 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import DayFilterBar, { useDayFilter } from '../components/DayFilterBar';
+import { dayOf } from '../calendarData';
 import { io } from '../socketClient';
 import { 
   Search, 
@@ -162,6 +164,8 @@ const Students: React.FC = () => {
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+    const korean = dayOf(dateStr); // 세계 표준시로 온 날짜가 하루 앞당겨지지 않게 한국 날짜로 읽음
+    if (korean) return korean;
     try {
       const date = new Date(dateStr);
       if (isNaN(date.getTime())) return dateStr;
@@ -378,13 +382,16 @@ const Students: React.FC = () => {
 
   useAutoRefresh(fetchStudents, ['Students']);
 
+  const { day: onlyDay, clear: showAll } = useDayFilter();
+  // 캘린더의 접수 인원과 같은 기준: 등록일이 그날이고 이름이 있는 수강생
+  const dayStudents = useMemo(() => (onlyDay ? students.filter(s => s.name && s.joinDate === onlyDay && !s.id.startsWith('FORM-')) : students), [students, onlyDay]);
   const filteredStudents = useMemo(() => {
-    return students.filter(s => 
+    return dayStudents.filter(s => 
       (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
       (s.phone || '').includes(searchTerm) ||
       (s.church || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
-  }, [students, searchTerm]);
+  }, [dayStudents, searchTerm]);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.replace(/[^0-9]/g, '');
@@ -714,6 +721,8 @@ const Students: React.FC = () => {
           )}
         </div>
       </div>
+
+      <DayFilterBar day={onlyDay} what="접수한 수강생" count={dayStudents.length} onClear={showAll} />
 
       {/* Search */}
       <div className="relative mb-6 no-print">
