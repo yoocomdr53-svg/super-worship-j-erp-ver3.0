@@ -8,7 +8,8 @@ import type { ApiResult } from './core.js';
 import { addFail, callSheet, deny, recent, str } from './secure.js';
 
 type Row = Record<string, any>;
-export const EDU_URL = () => process.env.EDU_GAS_URL || '';
+// 주소만으로는 아무것도 읽을 수 없음 (열쇠가 맞아야 대답). 빈 값을 넣으면 연결을 끔
+export const EDU_URL = () => process.env.EDU_GAS_URL ?? 'https://script.google.com/macros/s/AKfycbzeh58azAVtehRyrL9ueUGmsVtn0teoyC4fIfzIlRYm-ZFn9ZJEx4rgz4MsY-uTN8X-/exec';
 const eduKey = () => (process.env.SHEET_KEY ? createHmac('sha256', process.env.SHEET_KEY).update('edu-sheet-v1').digest('hex') : '');
 export const eduHash = () => (eduKey() ? createHash('sha256').update(eduKey()).digest('hex') : '');
 export const T = { member: '회원관리', post: '게시글관리', comment: '댓글관리', material: '자료실관리', photo: '갤러리관리', faq: '챗봇 FAQ 관리', event: '일정관리' } as const;
