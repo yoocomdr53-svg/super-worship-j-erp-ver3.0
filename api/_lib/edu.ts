@@ -109,7 +109,7 @@ async function chat(b: Row, gasUrl: string, ip: string): Promise<ApiResult> {
   const faqs = d[T.faq].map(showFaq).filter((f) => f.q && f.a), today = kst().slice(0, 10);
   const contact = set.phoneOpen === '0' && set.email ? set.email : set.phone || '010-8905-6235';
   const plan = () => { const f = matchFaq(q, faqs); return ok({ answer: f ? f.a : `아직 답을 준비하지 못한 질문입니다. ${contact} 연락처로 물어봐 주시면 안내해 드리겠습니다.`, ai: false }); };
-  const key = process.env.GEMINI_API_KEY;
+  const key = str(process.env.GEMINI_API_KEY);
   if (!key) return plan();
   const notices = (erp?.Notices || []).filter((n: Row) => isTrue(n['홈페이지']) && str(n['상태']) !== '비공개').slice(-8).map((n: Row) => `- ${str(n['제목'])}: ${str(n['내용']).slice(0, 300)}`);
   const events = d[T.event].map(showEvent).filter((e) => e.date >= today).slice(0, 15).map((e) => `- ${e.date} ${e.time} ${e.title}${e.place ? `, 장소 ${e.place}` : ''}${e.text ? `, ${e.text.slice(0, 150)}` : ''}`);
@@ -132,7 +132,7 @@ async function chat(b: Row, gasUrl: string, ip: string): Promise<ApiResult> {
     });
     const out = await r.json() as Row;
     const answer = (out?.steps || []).filter((s: Row) => s.type === 'model_output').flatMap((s: Row) => s.content || []).filter((c: Row) => c.type === 'text').map((c: Row) => c.text).join('').replace(/[*#`]/g, '').trim();
-    if (!r.ok || !answer) { console.error('[Chat] AI failed', r.status, str(out?.error?.message || out?.status).slice(0, 200)); return plan(); }
+    if (!r.ok || !answer) { console.error('[Chat] AI failed', r.status, `열쇠 끝 ${key.slice(-4)}`, str(out?.error?.message || out?.status).slice(0, 200)); return plan(); }
     return ok({ answer: answer.slice(0, 1200), ai: true });
   } catch (e) { console.error('[Chat] AI error', (e as Error).name); return plan(); }
 }
