@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>홈페이지 관리, Super J Worship</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<style>
+:root{--ink:#121A3D;--soft:#53608A;--line:#CBD5E6;--wash:#EEF3FA;--pop:#FFD94A;--bad:#B3261E;--good:#1B6B46}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.65 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2{font-family:Hahmlet,serif;font-weight:600;letter-spacing:-.045em;line-height:1.25;margin:0}
+h1{font-size:38px}h2{font-size:23px}
+p{margin:0}a{color:inherit;text-underline-offset:4px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #FF7A59;outline-offset:2px}
+.soft{color:var(--soft)}.small{font-size:14.5px}
+.btn{min-height:46px;padding:0 22px;border:0;border-radius:23px;background:var(--ink);color:#fff;font-weight:600}
+.btn.alt{background:var(--wash);color:var(--ink)}.btn.pop{background:var(--pop);color:var(--ink)}
+.link{background:none;border:0;padding:8px 0;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.link.bad{color:var(--bad)}
+input[type=text],input[type=password],input[type=search],textarea,select{width:100%;padding:12px 14px;border:1px solid #93A1C0;border-radius:6px;background:#fff}
+textarea{resize:vertical;display:block}
+label.f{display:block;font-weight:600;font-size:15px}label.f>input,label.f>textarea,label.f>select{margin-top:6px;font-weight:400;font-size:16px}
+.hint{display:flex;justify-content:space-between;gap:16px;margin-top:4px;font-size:14px;color:var(--soft);font-weight:400}
+.todo{background:#FFF6CF!important}
+
+/* 로그인 */
+#login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+#login .pic{background:var(--ink) url(/img/desk.jpg) 45% 50%/cover}
+#login form{align-self:center;width:100%;max-width:440px;margin:0 auto;padding:48px 28px;display:grid;gap:18px}
+
+/* 관리 */
+#app{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+.side{background:var(--ink);color:#fff;padding:30px 0 24px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;overflow:auto}
+.side .name{font:600 21px/1.35 Hahmlet,serif;letter-spacing:-.04em;padding:0 26px 24px}
+.side nav{display:grid}
+.side nav button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;border-left:5px solid transparent;color:#C9D2EC;text-align:left;padding:12px 24px 12px 21px;font-weight:500}
+.side nav button:hover{color:#fff}
+.side nav button[aria-current=page]{color:#fff;border-left-color:var(--pop);background:#1E2852;font-weight:600}
+.side nav b{font-weight:600;font-size:14px;background:var(--pop);color:var(--ink);border-radius:11px;padding:0 9px;line-height:22px}
+.side .foot{margin-top:auto;padding:24px 26px 0;font-size:15px;color:#C9D2EC;display:grid;gap:4px;justify-items:start}
+.side .foot .link,.side .foot a{color:#fff;font-weight:600;padding:4px 0}
+main{padding:44px clamp(20px,4.5vw,64px) 140px;max-width:1080px;width:100%}
+main>.lead{margin:10px 0 34px;color:var(--soft);max-width:62ch}
+.part{border-top:2px solid var(--ink);padding:22px 0 38px}
+.part.off .in{opacity:.45}
+.head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:6px}
+.in{display:grid;gap:20px;margin-top:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}.two .wide{grid-column:1/-1}
+.sw{display:inline-flex;align-items:center;gap:12px;background:none;border:0;padding:6px 0;font-weight:600;flex:none}
+.sw i{width:50px;height:28px;border-radius:14px;background:#A9B4CC;position:relative;flex:none;transition:background .15s}
+.sw i:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true] i{background:var(--ink)}.sw[aria-checked=true] i:after{transform:translateX(22px)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
+.row>div:first-child{min-width:0}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:34px 26px}
+.photos img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:var(--wash)}
+.photos .acts{display:flex;gap:18px;align-items:center;margin:10px 0 8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15.5px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:10px 16px 10px 0;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:13px 16px 13px 0;vertical-align:top}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:0 10px;line-height:25px;border-radius:4px;background:var(--wash)}
+.tag.pop{background:var(--pop)}
+.tools{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between;margin-bottom:22px}.tools input{max-width:320px}
+.empty{padding:28px 0;color:var(--soft);border-top:2px solid var(--ink)}
+.edit{background:var(--wash);padding:26px clamp(18px,3vw,30px);margin-bottom:34px;display:grid;gap:18px}
+.save{position:fixed;left:244px;right:0;bottom:0;background:var(--pop);padding:14px clamp(20px,4.5vw,64px);display:flex;align-items:center;gap:20px;font-weight:600}
+.save span{margin-right:auto}
+#say{position:fixed;right:24px;top:24px;max-width:min(420px,calc(100vw - 40px));padding:14px 20px;color:#fff;background:var(--good);font-weight:600;border-radius:6px;z-index:9}
+#say.bad{background:var(--bad)}
+[hidden]{display:none!important}
+@media (max-width:860px){
+ #login{grid-template-columns:minmax(0,1fr)}#login .pic{min-height:26vh;order:-1}
+ #app{display:block}.side{position:static;height:auto;padding:18px 0 0}.side .name{padding:0 20px 10px;display:flex;justify-content:space-between}.side .name br{display:none}
+ .side nav{display:flex;overflow-x:auto;padding:0 10px}.side nav button{white-space:nowrap;border-left:0;border-bottom:4px solid transparent;padding:12px}.side nav button[aria-current=page]{border-bottom-color:var(--pop)}
+ .side .foot{padding:8px 20px 12px;background:#1E2852;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center}
+ main{padding-top:30px}h1{font-size:31px}.two{grid-template-columns:minmax(0,1fr)}
+ .save{left:0;padding:12px 20px;gap:14px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:48px 28px" class="soft">불러오는 중입니다.</p></div>
+<div id="say" role="status" hidden></div>
+<script>
+'use strict';
+const ERP='https://super-worship-j-erp-ver3-0.vercel.app';
+const root=document.getElementById('root');
+const el=(tag,p={},...kids)=>{
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(p||{})){
+    if(v==null||v===false)continue;
+    if(k.startsWith('on'))e.addEventListener(k.slice(2),v);
+    else if(k==='value')e.value=v; else if(k==='class')e.className=v;
+    else e.setAttribute(k,v===true?'':v);
+  }
+  e.append(...kids.flat(9).filter((x)=>x!=null&&x!==false)); return e;
+};
+let D=null, draft={}, tab='words', find='', editing=null, busy=false;
+
+let timer; const say=(text,bad)=>{const s=document.getElementById('say');s.textContent=text;s.className=bad?'bad':'';s.hidden=false;clearTimeout(timer);timer=setTimeout(()=>{s.hidden=true},bad?7000:3500)};
+async function call(what,body={}){
+  let r;
+  try{r=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,do:what})});r={status:r.status,...await r.json()}}
+  catch(e){r={ok:false,status:0,message:'인터넷 연결을 확인한 뒤 다시 해 주세요.'}}
+  if(r.status===401&&what!=='login'){D=null;login(r.message)}
+  return r;
+}
+/** 저장 단추를 눌렀을 때: 하는 동안 다시 눌리지 않게 하고 결과를 알려 줌 */
+async function act(btn,wait,what,body,done){
+  if(busy)return false; busy=true; const old=btn&&btn.textContent; if(btn){btn.disabled=true;btn.textContent=wait}
+  const r=await call(what,body); busy=false; if(btn){btn.disabled=false;btn.textContent=old}
+  if(!r.ok){if(r.status!==401)say(r.message||'저장하지 못했습니다. 잠시 뒤 다시 해 주세요.',true);return false}
+  if(r.site)D.site=r.site; if(done)say(done); return r;
+}
+
+/* ---------- 로그인 ---------- */
+function login(message){
+  const id=el('input',{type:'text',autocomplete:'username',autocapitalize:'none',required:true}),pin=el('input',{type:'password',autocomplete:'current-password',required:true});
+  const why=el('p',{role:'alert',style:'color:var(--bad);font-weight:600'},message||''), go=el('button',{class:'btn'},'로그인');
+  root.replaceChildren(el('div',{id:'login'},el('form',{onsubmit:async(e)=>{
+    e.preventDefault();why.textContent='';go.disabled=true;go.textContent='확인하는 중';
+    const r=await call('login',{id:id.value.trim(),pin:pin.value});
+    if(r.ok)return load(); go.disabled=false;go.textContent='로그인';why.textContent=r.message||'로그인하지 못했습니다.';
+  }},el('h1',{},'홈페이지 관리'),el('p',{class:'soft'},'ERP에서 쓰는 아이디와 비밀번호(PIN)로 로그인합니다.'),
+    el('label',{class:'f'},'아이디',id),el('label',{class:'f'},'비밀번호 (PIN)',pin),why,go,
+    el('p',{class:'small'},el('a',{href:ERP,target:'_blank',rel:'noopener'},'비밀번호를 잊었다면 ERP의 PW 찾기로'))),el('div',{class:'pic'})));
+  id.focus();
+}
+async function load(){
+  const r=await call('load');
+  if(r.ok){D=r;draw()}
+  else if(r.status!==401)root.replaceChildren(el('div',{style:'padding:48px 28px;display:grid;gap:16px;justify-items:start'},el('p',{},r.message||'불러오지 못했습니다.'),el('button',{class:'btn',onclick:()=>{root.textContent='불러오는 중입니다.';load()}},'다시 불러오기'),el('button',{class:'link',onclick:out},'다른 계정으로 로그인')));
+}
+async function out(){if(Object.keys(draft).length&&!confirm('저장하지 않은 내용이 있습니다. 로그아웃할까요?'))return;draft={};await call('logout');D=null;login()}
+
+/* ---------- 고치는 칸 ---------- */
+const now=(k)=>k in draft?draft[k]:D.site[k];
+const put=(k,v)=>{if(String(v)===String(D.site[k]))delete draft[k];else draft[k]=v;bar()};
+const field=(k,label,max,o={})=>{
+  const n=el('span',{},''), count=()=>{n.textContent=i.value.length+' / '+max};
+  const i=el(o.lines?'textarea':'input',{type:o.lines?null:'text',rows:o.lines,maxlength:max,value:now(k),placeholder:o.empty,class:o.todo&&(!now(k)||now(k)===D.defaults[k])?'todo':'',oninput:()=>{put(k,i.value);count()}});
+  count();
+  return el('div',{class:o.wide?'wide':''},el('label',{class:'f'},label,i),el('div',{class:'hint'},el('span',{},o.hint||''),n));
+};
+const toggle=(k,label,after)=>{const b=el('button',{type:'button',class:'sw',role:'switch','aria-checked':String(now(k)==='1'),onclick:()=>{const v=now(k)==='1'?'0':'1';put(k,v);b.setAttribute('aria-checked',String(v==='1'));after&&after(v==='1')}},el('i'),label);return b};
+const part=(title,flag,note,...kids)=>{const s=el('section',{class:'part'+(flag&&now(flag)!=='1'?' off':'')},el('div',{class:'head'},el('h2',{},title),flag&&toggle(flag,'보이기',(on)=>s.classList.toggle('off',!on))),note&&el('p',{class:'soft'},note),kids.length?el('div',{class:'in'},kids):null);return s};
+function bar(){
+  let b=document.querySelector('.save'); const n=Object.keys(draft).length;
+  if(!n){b&&b.remove();return}
+  if(b){b.firstChild.textContent='저장하지 않은 내용 '+n+'개';return}
+  const go=el('button',{class:'btn',onclick:async()=>{const sent={...draft};const r=await act(go,'저장하는 중','settings',{values:sent},'저장했습니다. 홈페이지에는 1~2분 안에 반영됩니다.');if(r){for(const k in sent)if(draft[k]===sent[k])delete draft[k];draw(true)}}},'저장');
+  document.getElementById('app').append(el('div',{class:'save'},el('span',{},'저장하지 않은 내용 '+n+'개'),el('button',{class:'link',onclick:()=>{draft={};draw(true)}},'되돌리기'),go));
+}
+
+/* ---------- 화면 ---------- */
+const SUBJECTS=[['tPraise','찬양사역'],['tTech','방송'],['tVideo','영상'],['tDance','찬양춤'],['tSuperbook','수퍼북아카데미']];
+const PHOTOS=[['Lead','첫 화면, 찬양사역, 갤러리'],['Church','영상, 갤러리'],['Mic','찬양사역, 갤러리'],['Mix','방송'],['Desk','첫 화면, 갤러리'],['Dance','찬양춤, 갤러리'],['Stage','첫 화면, 갤러리'],['Hands','사진 띠, 회원가입, 갤러리'],['Bible','수퍼북아카데미, 갤러리'],['Amber','마지막 화면, 로그인, 갤러리']];
+const TABS={
+  words:['문구',()=>[
+    el('h1',{},'문구'),el('p',{class:'lead'},'홈페이지에 보이는 글을 고칩니다. 칸을 비우고 저장하면 처음 문구로 돌아갑니다.'),
+    part('알림 띠','fBanner','첫 화면 맨 위에 노란 띠로 나옵니다. 누르면 수강 신청서로 갑니다.',field('tBanner','알림 문구',80)),
+    part('첫 화면',null,null,field('tHeroTitle','큰 제목',40,{lines:2,hint:'줄을 바꾼 그대로 나옵니다.'}),field('tHeroText','설명',200,{lines:3})),
+    part('과목 소개','fSubjects','설명은 교육영역과 과목 페이지에도 나옵니다.',field('tEduText','교육영역 설명',200,{lines:3}),SUBJECTS.map(([k,n])=>field(k,n,120))),
+    part('예배 순서표','fCue','순서를 누르면 그 시간에 움직이는 팀이 켜지는 부분입니다.',field('tCueTitle','제목',40,{lines:2})),
+    part('사진 띠','fStrip','옆으로 흐르는 사진입니다. 사진은 [사진]에서 바꿉니다.'),
+    part('신청 안내','fApply',null,field('tApplyTitle','제목',40,{lines:2}),field('tApplyText','설명',200,{lines:3,hint:'교육영역의 수강료 안내에도 나옵니다.'})),
+    part('마지막 화면',null,null,field('tEndTitle','제목',40,{lines:2})),
+    part('갤러리와 자료실',null,null,field('tGallery','갤러리 설명',200,{lines:2}),field('tMaterials','자료실 설명',200,{lines:3})),
+  ]],
+  photos:['사진',()=>[
+    el('h1',{},'사진'),el('p',{class:'lead'},'사진을 고르면 바로 저장되고, 같은 사진을 쓰는 곳이 모두 함께 바뀝니다. 가로 1800픽셀쯤의 가로 사진이 가장 좋습니다. 얼굴이 나온 사진은 본인(미성년자는 보호자)의 동의를 받은 것만 올려 주세요.'),
+    el('div',{class:'photos'},PHOTOS.map(([n,where])=>photo(n,where))),
+  ]],
+  notices:['공지사항',notices],
+  applies:['수강 신청',()=>table('수강 신청','홈페이지로 들어온 신청입니다. 등록 처리와 수납은 ERP의 수강생관리에서 합니다.',D.applies,['이름','과목','연락처','교회','신청일','상태'],
+    (a)=>[el('td',{class:'n'},el('b',{},a.name),el('div',{class:'soft small'},[a.kind,a.fee&&a.fee.toLocaleString()+'원'].filter(Boolean).join(', '))),el('td',{class:'n'},a.course),el('td',{},el('span',{style:'white-space:nowrap'},a.phone),el('div',{class:'soft small'},a.email)),el('td',{},a.church),el('td',{class:'n'},a.date),el('td',{class:'n'},el('span',{class:'tag'+(a.state==='미등록'?' pop':'')},a.state))],
+    '아직 들어온 신청이 없습니다.',el('a',{class:'btn alt',style:'display:inline-flex;align-items:center;text-decoration:none',href:ERP+'/#/students',target:'_blank',rel:'noopener'},'ERP에서 처리하기'))],
+  members:['회원',()=>table('회원','홈페이지에서 가입한 회원입니다. 이용을 정지하면 로그인할 수 없습니다.',D.members,['이름','아이디','연락처','가입일','상태',''],
+    (m)=>[el('td',{class:'n'},el('b',{},m.name)),el('td',{},m.id),el('td',{},el('span',{style:'white-space:nowrap'},m.phone),el('div',{class:'soft small'},m.email)),el('td',{class:'n'},m.date),el('td',{class:'n'},el('span',{class:'tag'+(m.on?'':' pop')},m.on?'이용 중':'정지')),
+      el('td',{class:'n'},el('button',{class:'link',onclick:(e)=>member(e.target,m,m.on?'stop':'allow')},m.on?'이용 정지':'정지 풀기'),'\u2003',el('button',{class:'link bad',onclick:(e)=>member(e.target,m,'delete')},'삭제'))],'아직 가입한 회원이 없습니다.')],
+  info:['운영 정보',()=>[
+    el('h1',{},'운영 정보'),el('p',{class:'lead'},'공개 여부와 연락처, 신청서에 나오는 안내를 정합니다. 노란 칸은 아직 채우지 않은 칸입니다. ERP의 설정에서 고쳐도 같은 값이 바뀝니다.'),
+    part('공개 설정',null,null,el('div',{},[['open','홈페이지 공개','끄면 준비 중 화면만 보입니다.'],['apply','수강 신청 받기','끄면 신청서를 보낼 수 없습니다.'],['phoneOpen','전화번호 공개','끄면 이메일이 대신 보입니다.'],['repOpen','대표자 이름 공개','개인정보처리방침에 나옵니다.'],['search','검색에 나오기','끄면 네이버, 구글 검색에 나오지 않게 요청합니다.']].map(([k,t,d])=>el('div',{class:'row'},el('div',{},el('b',{},t),el('div',{class:'soft small'},d)),toggle(k,'')))) ),
+    part('안내 정보',null,null,el('div',{class:'two'},field('org','단체명',120),field('rep','대표자 이름',120,{todo:true,hint:'비워 두면 보이지 않습니다.'}),field('officer','개인정보 담당자',120),field('phone','전화번호',20),field('email','이메일',100),field('start','개인정보처리방침 시행일',30,{hint:'예: 2026년 12월 28일'}),field('keep','신청 정보 보관 기간',120,{hint:'예: 1년'}),field('pay','수강료 납부 방법',120,{todo:true}),field('refund','환불 기준',120,{todo:true,wide:true}))),
+  ]],
+  staff:['관리자 권한',()=>[
+    el('h1',{},'관리자 권한'),el('p',{class:'lead'},'켜 둔 직원만 이 관리 페이지에 들어올 수 있습니다. 끄면 바로 막힙니다. 새 직원은 ERP의 계정및권한에서 먼저 추가해 주세요.'),
+    el('div',{style:'border-top:2px solid var(--ink)'},D.staff.map((s)=>{
+      const b=el('button',{type:'button',class:'sw',role:'switch','aria-checked':String(s.on),'aria-label':s.name+' 홈페이지 관리',disabled:s.fixed,onclick:async()=>{b.disabled=true;const r=await act(null,'','perm',{id:s.id,on:!s.on},s.name+'님의 권한을 '+(s.on?'껐습니다.':'켰습니다.'));if(r)D.staff=r.staff;if(D)draw(true)}},el('i'));
+      return el('div',{class:'row'},el('div',{},el('b',{},s.name),' ',el('span',{class:'soft'},s.id),el('div',{class:'soft small'},[s.dept,s.role].filter(Boolean).join(', ')+(s.fixed?'. 최고 관리자는 언제나 들어올 수 있습니다.':''))),b)})),
+  ]],
+};
+
+function photo(n,where){
+  const k='p'+n, c='c'+n, own=!!D.site[k];
+  const img=el('img',{alt:c in D.site?D.site[c]:where,loading:'lazy',src:own?'/api/photo?id='+D.site[k]:'/img/'+n.toLowerCase()+'.jpg'});
+  const file=el('input',{type:'file',accept:'image/*',hidden:true,onchange:async()=>{
+    const f=file.files[0]; file.value=''; if(!f)return;
+    let data; try{data=await shrink(f)}catch(e){say('이 사진은 열 수 없습니다. JPG나 PNG 사진으로 해 주세요.',true);return}
+    if(await act(pick,'올리는 중','photo',{key:k,data:data.split(',')[1]},'사진을 바꿨습니다. 홈페이지에는 1~2분 안에 반영됩니다.')){img.src=data;back.hidden=false}
+  }});
+  const pick=el('button',{class:'btn alt',onclick:()=>file.click()},'사진 바꾸기');
+  const back=el('button',{class:'link',hidden:!own,onclick:async()=>{if(await act(back,'되돌리는 중','settings',{values:{[k]:''}},'처음 사진으로 되돌렸습니다.')){img.src='/img/'+n.toLowerCase()+'.jpg';back.hidden=true}}},'처음 사진으로');
+  return el('div',{},img,file,el('div',{class:'acts'},pick,back),el('p',{class:'small soft',style:'margin-bottom:10px'},'쓰는 곳: '+where),c in D.defaults?field(c,'사진 설명',40):null);
+}
+/** 큰 사진을 줄여 JPG 로 바꿈 */
+const shrink=(f)=>new Promise((ok,no)=>{
+  const u=URL.createObjectURL(f),i=new Image(); i.onerror=()=>{URL.revokeObjectURL(u);no()};
+  i.onload=()=>{let s=Math.min(1,2000/Math.max(i.width,i.height)),q=.86,out='';
+    for(let n=0;n<6;n++){const c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<2.6e6)break;s*=.8;q=.8}
+    URL.revokeObjectURL(u);ok(out)};
+  i.src=u;
+});
+
+function notices(){
+  const n=editing, one=(k)=>n&&n[k];
+  let form=null;
+  if(n){
+    const title=el('input',{type:'text',maxlength:100,required:true,value:n.title||''}),text=el('textarea',{rows:9,maxlength:5000,required:true,value:n.text||''});
+    const kind=el('select',{},['일반','학습','행사','모집','안내'].map((x)=>el('option',{selected:x===(n.kind||'일반')},x)));
+    const flip=(k,label)=>{const b=el('button',{type:'button',class:'sw',role:'switch','aria-checked':String(!!n[k]),onclick:()=>{n[k]=!n[k];b.setAttribute('aria-checked',String(n[k]))}},el('i'),label);return b};
+    const go=el('button',{class:'btn'},'저장');
+    form=el('form',{class:'edit',onsubmit:async(e)=>{e.preventDefault();if(!title.value.trim()||!text.value.trim())return say('제목과 내용을 적어 주세요.',true);
+      if(await act(go,'저장하는 중','notice',{id:n.id,title:title.value,text:text.value,kind:kind.value,top:!!n.top,show:!!n.show},n.show?'저장했습니다. 홈페이지에는 1~2분 안에 나옵니다.':'저장했습니다. 직원만 볼 수 있습니다.')){editing=null;await load()}}},
+      el('h2',{},n.id?'공지 고치기':'새 공지'),el('label',{class:'f'},'제목',title),el('label',{class:'f'},'내용',text),el('label',{class:'f',style:'max-width:240px'},'종류',kind),
+      el('div',{style:'display:flex;flex-wrap:wrap;gap:6px 32px'},flip('show','홈페이지에 보이기'),flip('top','중요 (맨 위에 고정)')),
+      el('div',{style:'display:flex;gap:22px;align-items:center'},go,el('button',{type:'button',class:'link',onclick:()=>{editing=null;draw()}},'그만두기')));
+    setTimeout(()=>title.focus(),0);
+  }
+  return [el('div',{class:'head'},el('h1',{},'공지사항'),!n&&el('button',{class:'btn',onclick:()=>{editing={show:true};draw()}},'새 공지 쓰기')),
+    el('p',{class:'lead'},'ERP 공지사항과 같은 글입니다. [홈페이지에 보이기]를 켠 글만 홈페이지에 나오고, 끈 글은 직원만 봅니다.'),form,
+    D.notices.length?el('div',{style:'border-top:2px solid var(--ink)'},D.notices.map((x)=>el('div',{class:'row'},el('div',{},el('b',{},x.title),' ',x.top&&el('span',{class:'tag pop'},'중요'),el('div',{class:'soft small'},[x.kind,x.date,x.by].filter(Boolean).join(', '))),
+      el('div',{style:'display:flex;gap:20px;align-items:center;flex:none;flex-wrap:wrap;justify-content:flex-end'},el('span',{class:'small'+(x.show?'':' soft'),style:'font-weight:600'},x.show?'홈페이지에 보임':'직원만'),el('button',{class:'link',onclick:()=>{editing={...x};draw()}},'고치기'),
+        el('button',{class:'link bad',onclick:async(e)=>{if(confirm('「'+x.title+'」 공지를 지울까요? ERP에서도 함께 지워지고 되살릴 수 없습니다.')&&await act(e.target,'지우는 중','noticeDelete',{id:x.id},'지웠습니다.')){editing=null;await load()}}},'삭제'))))):el('p',{class:'empty'},'아직 공지가 없습니다. 첫 공지를 써 보세요.')];
+}
+function table(title,lead,rows,heads,cells,none,extra){
+  const body=el('tbody'), count=el('span',{class:'soft'});
+  const fillIn=()=>{const w=find.trim().toLowerCase(),v=rows.filter((r)=>!w||Object.values(r).join(' ').toLowerCase().includes(w));count.textContent=v.length+(title==='회원'?'명':'건');body.replaceChildren(...v.map((r)=>el('tr',{},cells(r))));if(!v.length)body.append(el('tr',{},el('td',{colspan:heads.length,class:'soft'},'찾는 내용이 없습니다.')))};
+  if(rows.length)fillIn();
+  return [el('h1',{},title),el('p',{class:'lead'},lead),rows.length?[el('div',{class:'tools'},el('input',{type:'search','aria-label':'찾기',placeholder:'이름, 연락처로 찾기',value:find,oninput:(e)=>{find=e.target.value;fillIn()}}),el('div',{style:'display:flex;gap:20px;align-items:center'},count,extra)),el('div',{class:'scroll'},el('table',{},el('thead',{},el('tr',{},heads.map((h)=>el('th',{},h)))),body))]:el('p',{class:'empty'},none)];
+}
+async function member(btn,m,what){
+  const ask={stop:m.name+'님의 이용을 정지할까요? 로그인할 수 없게 됩니다.',allow:m.name+'님이 다시 이용할 수 있게 할까요?',delete:m.name+'님의 회원 정보를 지울까요? 되살릴 수 없습니다.'}[what];
+  if(confirm(ask)&&await act(btn,'처리하는 중','member',{no:m.no,act:what},what==='delete'?'회원 정보를 지웠습니다.':'바꿨습니다.'))await load();
+}
+function draw(stay){
+  if(!D)return; if(tab==='staff'&&!D.staff)tab='words';
+  const y=window.scrollY, fresh=D.applies.filter((a)=>a.state==='미등록').length;
+  root.replaceChildren(el('div',{id:'app'},el('header',{class:'side'},el('div',{class:'name'},el('span',{},'Super J Worship',el('br'),' 홈페이지 관리')),
+    el('nav',{'aria-label':'관리 메뉴'},Object.entries(TABS).filter(([k])=>k!=='staff'||D.staff).map(([k,[n]])=>el('button',{'aria-current':k===tab?'page':null,onclick:()=>{if(editing&&k!==tab&&!confirm('쓰던 공지를 저장하지 않고 나갈까요?'))return;tab=k;find='';editing=null;draw();document.title=n+', 홈페이지 관리'}},n,k==='applies'&&fresh?el('b',{'aria-label':'미등록 '+fresh+'건'},fresh):null))),
+    el('div',{class:'foot'},el('span',{},D.me.name+'님'),el('a',{href:'/',target:'_blank',rel:'noopener'},'홈페이지 열기'),el('button',{class:'link',onclick:out},'로그아웃'))),el('main',{},TABS[tab][1]())));
+  bar(); const cur=document.querySelector('nav [aria-current]'); cur.parentElement.scrollLeft=cur.offsetLeft-20; window.scrollTo(0,stay?y:0);
+}
+window.addEventListener('beforeunload',(e)=>{if(Object.keys(draft).length||editing)e.preventDefault()});
+load();
+</script>
+</body>
+</html>

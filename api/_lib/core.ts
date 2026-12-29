@@ -10,6 +10,7 @@
  */
 import { gzipSync } from 'node:zlib';
 import { handleHomepage } from './homepage.js';
+import { handleAdmin } from './homepageAdmin.js';
 import { callSheet, handleSession, handleSheet, session } from './secure.js';
 
 const DEFAULT_GAS_URL =
@@ -271,6 +272,7 @@ export async function handleApi(route: string, method: string, body: any, ctx: A
       return { status: 200, body: { status: 'ok', runtime: 'serverless', locked: !!process.env.SHEET_KEY, telegram: !!botToken() } };
 
     case 'homepage':
+      if (method === 'POST' && b.op === 'admin') return handleAdmin(b, gasUrl, ctx.headers);
       return handleHomepage(method, b, gasUrl, (name) => sendTelegram(`<b>[홈페이지 회원가입]</b>\n👤 이름: ${field(name)}\n⏰ 시간: ${nowKst()}`));
 
     case 'session':

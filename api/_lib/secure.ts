@@ -13,16 +13,16 @@ type Ctx = { headers?: Record<string, unknown>; gasUrl: string };
 
 const TOKEN_MS = 6 * 3600e3;          // 6시간마다 계정이 살아 있는지 다시 확인
 const RENEW_MS = 30 * 24 * 3600e3;    // 30일 넘게 쓰지 않으면 다시 로그인
-const ACTIVE = ['활성', 'Active', '정상'];
+export const ACTIVE = ['활성', 'Active', '정상'];
 const PIN_KEYS = ['PIN', '접속PIN', '비밀번호', 'pin', 'password'];
 const ACTIONS = ['create', 'add', 'update', 'delete', 'overwrite', 'create_sheet'];
 
 export const deny = (status: number, message: string, code = ''): ApiResult => ({ status, body: { result: 'error', message, code } });
 export const str = (v: unknown) => String(v ?? '').trim();
-const idOf = (u: Row) => str(u['아이디'] || u.id);
+export const idOf = (u: Row) => str(u['아이디'] || u.id);
 const pinOf = (u: Row) => str(u['PIN'] || u.pin).replace(/^'/, '');
-const roleOf = (u: Row) => str(u['권한레벨'] || u.role) || 'User';
-const statusOf = (u: Row) => str(u['상태'] || u.status) || '비활성';
+export const roleOf = (u: Row) => str(u['권한레벨'] || u.role) || 'User';
+export const statusOf = (u: Row) => str(u['상태'] || u.status) || '비활성';
 const isAdmin = (r: string) => r === 'SuperAdmin' || r === 'Admin';
 export const same = (a: string, b: string) => {
   const x = createHash('sha256').update(a).digest(), y = createHash('sha256').update(b).digest();
@@ -38,7 +38,7 @@ const secret = (): string => {
   return createHash('sha256').update(`erp-session:${base}`).digest('hex');
 };
 export const mac = (text: string) => createHmac('sha256', secret()).update(text).digest('base64url');
-const pinMark = (u: Row) => mac(`pin:${idOf(u)}:${pinOf(u)}`).slice(0, 16);
+export const pinMark = (u: Row) => mac(`pin:${idOf(u)}:${pinOf(u)}`).slice(0, 16);
 
 const issue = (u: Row): string => {
   const s: Session = { u: idOf(u), r: roleOf(u), p: pinMark(u), e: Date.now() + TOKEN_MS };
@@ -95,7 +95,7 @@ const ipOf = (h: Record<string, unknown> = {}) => str(h['x-real-ip'] || h['x-for
 export const noFormula = (v: unknown, max = 100) => { const s = str(v).replace(/[\u0000-\u001f]/g, ' ').slice(0, max); return /^[=+\-@]/.test(s) ? `'${s}` : s; };
 
 const mailOf = (u: Row) => str(u['이메일'] || u.email).replace(/^'/, '').toLowerCase();
-const nameOf = (u: Row) => str(u['이름'] || u.name).replace(/^'/, '');
+export const nameOf = (u: Row) => str(u['이름'] || u.name).replace(/^'/, '');
 const MAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/i;
 
 /** 비밀번호 확인 코드와 짝이 되는 표. 로그인 출입증과는 서명이 달라 서로 바꿔 쓸 수 없음 */
@@ -255,6 +255,13 @@ export async function handleSheet(b: Row, ctx: Ctx): Promise<ApiResult> {
     if (menu && !isAdmin(s.r) && !(sheet === 'User_Master' && onlyOwnStatus(s, action, data))) {
       if (action === 'overwrite' && sheet === 'User_Master') return deny(403, '관리자만 할 수 있는 작업입니다.');
       if (!(await hasMenu(ctx.gasUrl, s.u, menu))) return deny(403, '관리자만 할 수 있는 작업입니다.');
+    }
+    if (sheet === 'Homepage_Settings' && action === 'overwrite') {
+      const now = (await callSheet(ctx.gasUrl, { sheets: [sheet] }))?.[sheet];
+      if (!Array.isArray(now) || !Array.isArray(data.rows)) return deny(502, '지금 설정을 읽지 못해 저장하지 않았습니다. 잠시 뒤 다시 시도하세요.');
+      const given = new Set(data.rows.map((r: Row) => str(r['키'])));
+      data.headers = ['키', '값'];
+      data.rows = [...data.rows, ...now.filter((r: Row) => str(r['키']) && !given.has(str(r['키']))).map((r: Row) => ({ '키': r['키'], '값': typeof r['값'] === 'string' && /^\S/.test(r['값']) && !/^[01]$|^'/.test(r['값']) ? `'${r['값']}` : r['값'] }))];
     }
     const send = (act: string) => callSheet(ctx.gasUrl, { action: act, sheetName: sheet, sheet, data, payload: data });
     let out = await send(action);

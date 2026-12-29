@@ -39,6 +39,7 @@ export const MENU_ITEMS = [
   { id: 'accounts', path: '/accounts', label: '계정및권한', icon: Shield, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin'] },
   { id: 'settings', path: '/settings', label: '설정', icon: SettingsIcon, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin'] },
   { id: 'notices', path: '/notices', label: '공지사항', icon: MessageSquare, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'] },
+  { id: 'homepage_admin', path: `${HOMEPAGE_URL}/admin`, label: '홈페이지 관리', icon: ArrowUpRight, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin'], externalLink: true },
   { id: 'erp_external', path: HOMEPAGE_URL, label: 'Super J Worship 홈페이지', icon: ArrowUpRight, category: '시스템 설정', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'], externalLink: true },
 ];
 
