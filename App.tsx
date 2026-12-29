@@ -34,6 +34,7 @@ import {
 import Dashboard from './pages/Dashboard';
 import Students from './pages/Students';
 import Leads from './pages/Leads';
+import Calendar from './pages/Calendar';
 import Classes from './pages/Classes';
 import Chat from './pages/Chat';
 import Attendance from './pages/Attendance';
@@ -617,6 +618,7 @@ const App: React.FC = () => {
                 <Route path="/photo-capture-window" element={<ProtectedRoute menuId="photo_capture_window" user={user} permissions={permissions}><PhotoCaptureWindow /></ProtectedRoute>} />
                 <Route path="/" element={<ProtectedRoute menuId="dashboard" user={user} permissions={permissions}><Dashboard user={user} permissions={permissions} menuItems={MENU_ITEMS} /></ProtectedRoute>} />
                 <Route path="/approvals" element={<ProtectedRoute menuId="approvals" user={user} permissions={permissions}><Approvals user={user} /></ProtectedRoute>} />
+                <Route path="/calendar" element={<ProtectedRoute menuId="calendar" user={user} permissions={permissions}><Calendar user={user} /></ProtectedRoute>} />
                 <Route path="/leads" element={<ProtectedRoute menuId="leads" user={user} permissions={permissions}><Leads /></ProtectedRoute>} />
                 <Route path="/students" element={<ProtectedRoute menuId="students" user={user} permissions={permissions}><Students /></ProtectedRoute>} />
                 <Route path="/registrations" element={<ProtectedRoute menuId="registrations" user={user} permissions={permissions}><Registrations user={user} /></ProtectedRoute>} />

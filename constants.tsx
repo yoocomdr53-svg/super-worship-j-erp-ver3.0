@@ -3,7 +3,7 @@ import { Student, Teacher, Course, ClassInfo, Lead, LeadStatus, Payment, Registr
 import { 
       FileBarChart, LayoutDashboard, Users, UserPlus, ScanBarcode, IdCard, 
   BookOpen, CalendarCheck, MessageSquare, ClipboardCheck, CreditCard, 
-  Landmark, Shield, SettingsIcon, Camera, Scan, FileSignature, ArrowUpRight, Keyboard
+  Landmark, Shield, SettingsIcon, Camera, Scan, FileSignature, ArrowUpRight, Keyboard, CalendarDays
 } from 'lucide-react';
 
 /** 수강신청은 홈페이지(Super j Worship EDU)의 신청서로만 받음 → ERP 구글시트 Students 로 저장 */
@@ -16,6 +16,7 @@ export const MENU_ITEMS = [
   { id: 'attendance_board', path: '/attendance-board', label: '출석현황판', icon: FileBarChart, category: '현황판관리', defaultRoles: ['SuperAdmin', 'Admin'] },
 
   { id: 'dashboard', path: '/', label: '대시보드', icon: LayoutDashboard, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User', 'Guest'] },
+  { id: 'calendar', path: '/calendar', label: '캘린더', icon: CalendarDays, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
   { id: 'students', path: '/students', label: '수강생관리', icon: Users, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
   { id: 'registrations', path: '/registrations', label: '등록관리', icon: UserPlus, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
   { id: 'registration_scanner', path: '/registration-scanner', label: '등록 QR', icon: Scan, category: '주요 관리', defaultRoles: ['SuperAdmin', 'Admin', 'User'] },
