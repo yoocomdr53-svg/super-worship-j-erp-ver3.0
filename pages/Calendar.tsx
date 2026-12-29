@@ -8,7 +8,7 @@ import koLocale from '@fullcalendar/core/locales/ko';
 import { ChevronLeft, ChevronRight, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-import { CALENDAR_SHEET, CalEvent, KINDS, addDays, addMinutes, colorOf, fromRow, sayDay, sayWhen, stamp, toRow, ymd } from '../calendarData';
+import { CALENDAR_SHEET, CalEvent, KINDS, addDays, addMinutes, colorOf, daysBetween, expand, fromRow, sayDay, shiftRepeat, sayWhen, stamp, toRow, ymd } from '../calendarData';
 import MiniCalendar from '../components/MiniCalendar';
 import EventForm from '../components/EventForm';
 
@@ -24,7 +24,7 @@ const STYLE = `
 .erp-cal .fc-dayGridMonth-view .fc-daygrid-day-frame{min-height:112px}.erp-cal .fc-timegrid .fc-daygrid-day-top{display:none}
 .erp-cal .fc-event{cursor:pointer}.erp-cal .fc-daygrid-event{font-size:13px;border-radius:5px;padding:1px 3px}
 .erp-cal .fc-daygrid-block-event .fc-event-title{font-weight:600;padding:0 4px}.erp-cal .fc-daygrid-event-dot{border-width:4.5px}
-.erp-cal .fc-daygrid-dot-event .fc-event-title{font-weight:600;color:#0f172a}.erp-cal .fc-daygrid-dot-event .fc-event-time{color:#475569}
+.erp-cal .fc-daygrid-dot-event{align-items:flex-start}.erp-cal .fc-daygrid-event-dot{margin-top:6px}.erp-cal .fc-daygrid-dot-event .fc-event-title{font-weight:600;color:#0f172a;white-space:normal;word-break:break-all;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.erp-cal .fc-daygrid-dot-event .fc-event-time{color:#475569}
 .erp-cal .fc-timegrid-slot{height:26px}.erp-cal .fc-timegrid-slot-label-cushion,.erp-cal .fc-timegrid-axis-cushion{font-size:12.5px;color:#64748b}
 .erp-cal .fc-timegrid-event{border-radius:6px;padding:2px 3px;box-shadow:0 0 0 1px #fff}.erp-cal .fc-timegrid-event .fc-event-title{font-weight:700}
 .erp-cal .fc-timegrid-event .fc-event-main{container-type:inline-size;padding:0}.ev-wide{display:none}.ev-narrow{font-size:10.5px;letter-spacing:-.05em}@container (min-width:76px){.ev-wide{display:block}.ev-narrow{display:none}}
@@ -41,11 +41,13 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(0);
   const [hidden, setHidden] = useState<string[]>([]);
-  const [form, setForm] = useState<{ value: CalEvent; isNew: boolean } | null>(null);
+  const [form, setForm] = useState<{ value: CalEvent; isNew: boolean; day?: string; from?: CalEvent } | null>(null); // from: 반복에서 하루만 떼어 고치는 중
+  const [ask, setAsk] = useState<{ e: CalEvent; one: CalEvent; all: CalEvent; undo: () => void } | null>(null); // 반복 일정을 끌었을 때
   const [notice, setNotice] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
   const [view, setView] = useState<string>(() => (window.innerWidth < 768 ? 'listMonth' : 'dayGridMonth'));
   const [range, setRange] = useState({ title: '', from: '', to: '', date: ymd(new Date()) });
   const cal = useRef<FullCalendar>(null), now = useRef<CalEvent[]>([]);
+  const askDay = useRef('');
   const pending = useRef<Record<string, Pending>>({}); // 저장 중인 일정을 자동 새로고침이 되돌려 놓지 않게 함
   const queue = useRef<Promise<void>>(Promise.resolve());
   now.current = events;
@@ -65,27 +67,34 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
   useAutoRefresh(fetchEvents, [CALENDAR_SHEET]);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.bad ? 9000 : 6000); return () => clearTimeout(t); }, [notice]);
 
-  /** 화면을 먼저 바꾸고 뒤에서 저장. 저장하지 못하면 원래대로 돌려놓음 */
-  const commit = (id: string, next: Pending, said: string, undoable = true) => {
-    const old = now.current.find((e) => e.id === id) || null;
-    const put = (e: Pending) => setEvents((list) => { const rest = list.filter((x) => x.id !== id); return e ? [...rest, e] : rest; });
-    put(next);
-    setNotice({ text: said, undo: undoable ? () => commit(id, old, '되돌렸습니다.', false) : undefined });
+  /** 화면을 먼저 바꾸고 뒤에서 저장. 하나라도 저장하지 못하면 모두 원래대로 돌려놓음 */
+  const commit = (changes: { id: string; next: Pending }[], said: string, undoable = true) => {
+    const olds = changes.map(({ id }) => ({ id, next: (now.current.find((e) => e.id === id) || null) as Pending }));
+    const put = (list: { id: string; next: Pending }[]) => setEvents((all) => [...all.filter((x) => !list.some((c) => c.id === x.id)), ...list.map((c) => c.next).filter((e): e is CalEvent => !!e)]);
+    put(changes);
+    setNotice({ text: said, undo: undoable ? () => commit([...olds].reverse(), '되돌렸습니다.', false) : undefined });
     if (!sheetService.isConnected()) return;
-    pending.current[id] = next;
+    const send = (id: string, next: Pending, had: boolean) => (next
+      ? sheetService.sendAction(CALENDAR_SHEET, had ? 'update' : 'add', toRow(next))
+      : sheetService.sendAction(CALENDAR_SHEET, 'delete', { '일정ID': id }));
+    changes.forEach((c) => { pending.current[c.id] = c.next; });
+    const mine = () => changes.every((c) => pending.current[c.id] === c.next);
+    const free = () => changes.forEach((c) => { if (pending.current[c.id] === c.next) delete pending.current[c.id]; });
     setBusy((n) => n + 1);
     queue.current = queue.current.then(async () => {
-      const done = next
-        ? await sheetService.sendAction(CALENDAR_SHEET, old ? 'update' : 'add', toRow(next))
-        : await sheetService.sendAction(CALENDAR_SHEET, 'delete', { '일정ID': id });
-      setBusy((n) => n - 1);
-      if (done) { setTimeout(() => { if (pending.current[id] === next) delete pending.current[id]; }, 8000); return; }
-      if (pending.current[id] === next) { delete pending.current[id]; put(old); }
+      let n = 0;
+      while (n < changes.length && await send(changes[n].id, changes[n].next, !!olds[n].next)) n++;
+      if (n === changes.length) { setTimeout(free, 8000); return; }
+      // 앞에서 이미 저장한 것은 되돌려 저장
+      for (let i = n - 1; i >= 0; i--) await send(olds[i].id, olds[i].next, !!changes[i].next);
+      if (mine()) put(olds);
+      free();
       setNotice({ text: '저장하지 못해 원래대로 돌려놓았습니다. 잠시 뒤 다시 해 주세요.', bad: true });
-    }).catch((e) => console.error('Calendar save error:', e));
+    }).catch((e) => console.error('Calendar save error:', e)).finally(() => setBusy((n) => n - 1));
   };
 
-  const write = (start: string, end: string, allDay: boolean) => setForm({ isNew: true, value: { id: `EVT-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`.toUpperCase(), title: '', allDay, start, end, kind: '수업', place: '', memo: '', by: user?.name || user?.email || '' } });
+  const newId = () => `EVT-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`.toUpperCase();
+  const write = (start: string, end: string, allDay: boolean) => setForm({ isNew: true, value: { id: newId(), title: '', allDay, start, end, kind: '수업', place: '', memo: '', repeat: '', until: '', skip: [], by: user?.name || user?.email || '' } });
   const writeNew = () => {
     const today = ymd(new Date()), day = range.from && (today < range.from || today >= range.to) ? range.date : today;
     const h = day === today ? Math.min(22, new Date().getHours() + 1) : 10, s = `${day}T${String(h).padStart(2, '0')}:00`;
@@ -93,17 +102,29 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
   };
   /** 끌어 옮기거나 길이를 바꿨을 때 */
   const moved = (info: any) => {
-    const e = now.current.find((x) => x.id === info.event.id), ev = info.event;
+    const ev = info.event, e = now.current.find((x) => x.id === ev.extendedProps.src);
     if (!e || !ev.start) return info.revert();
     const allDay = ev.allDay as boolean;
     const start = allDay ? ymd(ev.start) : stamp(ev.start);
     const end = allDay ? addDays(ymd(ev.end || new Date(ev.start.getTime() + 864e5)), -1) : ev.end ? stamp(ev.end) : addMinutes(start, 60);
     const next = { ...e, allDay, start, end: allDay && end < start ? start : end };
-    commit(e.id, next, `'${e.title}' 일정을 옮겼습니다. ${sayWhen(next)}`);
+    const day = ev.extendedProps.day as string | undefined;
+    if (e.repeat && day) {
+      const n = daysBetween(day, start), first = addDays(e.start, n), gap = daysBetween(start, next.end);
+      askDay.current = day;
+      setAsk({
+        e, undo: info.revert,
+        one: { ...next, id: newId(), repeat: '', until: '', skip: [] },
+        all: { ...next, start: first + start.slice(10), end: addDays(first, gap) + next.end.slice(10), ...shiftRepeat(e, n) },
+      });
+      return;
+    }
+    commit([{ id: e.id, next }], `'${e.title}' 일정을 옮겼습니다. ${sayWhen(next)}`);
   };
 
-  const shown = useMemo(() => events.filter((e) => !hidden.includes(e.kind)), [events, hidden]);
-  const items = useMemo(() => shown.map((e) => ({ id: e.id, title: e.title, start: e.start, end: e.allDay ? addDays(e.end, 1) : e.end, allDay: e.allDay, backgroundColor: colorOf(e.kind), borderColor: colorOf(e.kind), extendedProps: { place: e.place, kind: e.kind } })), [shown]);
+  const all = useMemo(() => events.flatMap(expand), [events]);
+  const shown = useMemo(() => all.filter((e) => !hidden.includes(e.kind)), [all, hidden]);
+  const items = useMemo(() => shown.map((e) => ({ id: e.day ? `${e.id}@${e.day}` : e.id, title: e.title, start: e.start, end: e.allDay ? addDays(e.end, 1) : e.end, allDay: e.allDay, backgroundColor: colorOf(e.kind), borderColor: colorOf(e.kind), extendedProps: { place: e.place, kind: e.kind, src: e.id, day: e.day } })), [shown]);
   // 주간과 일간은 아침 8시부터 보이게 (높이가 정해진 다음에 맞춤)
   useEffect(() => { if (view.startsWith('timeGrid')) { const t = setTimeout(() => cal.current?.getApi().scrollToTime('08:00:00'), 60); return () => clearTimeout(t); } }, [view]);
   const toView = (v: string) => { setView(v); api().changeView(v); };
@@ -187,7 +208,7 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
             selectMinDistance={6}
             select={(i) => { api().unselect(); i.allDay ? write(ymd(i.start), addDays(ymd(i.end), -1), true) : write(stamp(i.start), stamp(i.end), false); }}
             dateClick={(i) => { if (view === 'dayGridMonth') write(`${ymd(i.date)}T10:00`, `${ymd(i.date)}T11:00`, false); else if (i.allDay) write(ymd(i.date), ymd(i.date), true); else write(stamp(i.date), addMinutes(stamp(i.date), 60), false); }}
-            eventClick={(i) => { i.jsEvent.preventDefault(); const e = now.current.find((x) => x.id === i.event.id); if (e) setForm({ value: e, isNew: false }); }}
+            eventClick={(i) => { i.jsEvent.preventDefault(); const e = now.current.find((x) => x.id === i.event.extendedProps.src); if (e) setForm({ value: e, isNew: false, day: i.event.extendedProps.day }); }}
             /* 목록 */
             listDaySideFormat={false}
             noEventsContent={loading ? '일정을 불러오고 있습니다.' : '이 달에는 일정이 없습니다. [일정 등록]을 눌러 첫 일정을 넣어 보세요.'}
@@ -201,10 +222,27 @@ const Calendar: React.FC<{ user?: { name?: string; email?: string } | null }> = 
       </div>
 
       {form && (
-        <EventForm key={form.value.id} value={form.value} isNew={form.isNew} others={events} onClose={() => setForm(null)}
-          onSave={(e) => { setForm(null); commit(e.id, e, form.isNew ? `'${e.title}' 일정을 등록했습니다.` : `'${e.title}' 일정을 저장했습니다.`, !form.isNew); }}
-          onDelete={() => { setForm(null); commit(form.value.id, null, `'${form.value.title}' 일정을 삭제했습니다.`); }} />
+        <EventForm key={form.value.id} value={form.value} isNew={form.isNew} day={form.day} others={form.from ? all.filter((x) => x.id !== form.from!.id || x.day !== form.day) : all} onClose={() => setForm(null)}
+          onSkip={() => { const e = form.value; setForm(null); commit([{ id: e.id, next: { ...e, skip: [...e.skip, form.day!] } }], `${sayDay(form.day!)}만 뺐습니다.`); }}
+          onSplit={() => { const e = form.value, t = expand(e).find((x) => x.day === form.day)!; setForm({ isNew: true, day: form.day, from: e, value: { ...t, day: undefined, id: newId(), repeat: '', until: '', skip: [] } }); }}
+          onSave={(e) => { setForm(null); if (form.from) return commit([{ id: form.from.id, next: { ...form.from, skip: [...form.from.skip, form.day!] } }, { id: e.id, next: e }], `${sayDay(form.day!)} 일정만 따로 저장했습니다.`); commit([{ id: e.id, next: e }], form.isNew ? `'${e.title}' 일정을 등록했습니다.` : `'${e.title}' 일정을 저장했습니다.`, !form.isNew); }}
+          onDelete={() => { setForm(null); commit([{ id: form.value.id, next: null }], `'${form.value.title}' 일정을 삭제했습니다.`); }} />
       )}
+      {ask && (() => {
+        const done = (go?: () => void) => { ask.undo(); setAsk(null); go?.(); };
+        const big = 'w-full px-5 py-3.5 rounded-xl font-bold text-left';
+        return (
+          <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/60">
+            <div role="dialog" aria-modal="true" aria-label="반복 일정 옮기기" className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl p-6 space-y-3">
+              <h2 className="text-xl font-bold text-slate-900">반복 일정을 옮길까요?</h2>
+              <p className="text-slate-700 break-keep"><b>{ask.e.title}</b><br />{sayDay(askDay.current)} 일정을 끌어 놓은 곳: {sayWhen(ask.one)}</p>
+              <button type="button" autoFocus onClick={() => done(() => commit([{ id: ask.e.id, next: { ...ask.e, skip: [...ask.e.skip, askDay.current] } }, { id: ask.one.id, next: ask.one }], '그날 일정만 옮겼습니다.'))} className={`${big} bg-blue-600 text-white hover:bg-blue-700`}>이 날만 옮기기</button>
+              <button type="button" onClick={() => done(() => commit([{ id: ask.e.id, next: ask.all }], `반복 일정을 모두 옮겼습니다. 매주 ${ask.all.repeat.split(',').join(', ')}요일`))} className={`${big} bg-slate-800 text-white hover:bg-slate-900`}>모든 날을 똑같이 옮기기 (매주 {ask.all.repeat.split(',').join(', ')}요일{ask.all.allDay ? '' : ` ${ask.all.start.slice(11)}`})</button>
+              <button type="button" onClick={() => done()} className={`${big} bg-slate-100 text-slate-700`}>옮기지 않기</button>
+            </div>
+          </div>
+        );
+      })()}
       {notice && (
         <div role="status" className={`fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-8 z-[110] w-max max-w-[calc(100vw-32px)] flex items-center gap-4 pl-5 pr-2 py-2 rounded-xl shadow-xl text-white text-sm font-bold ${notice.bad ? 'bg-rose-700' : 'bg-slate-800'}`}>
           <span className="py-2 break-keep">{notice.text}</span>

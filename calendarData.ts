@@ -11,6 +11,10 @@ export interface CalEvent {
   place: string;
   memo: string;
   by: string;
+  repeat: string; // 매주 반복하는 요일. '토' 또는 '화,목'. 비어 있으면 한 번만
+  until: string;  // 반복이 끝나는 날 (그날까지)
+  skip: string[]; // 반복에서 뺀 날
+  day?: string;   // 화면에 펼친 반복 일정에서만: 원래 이 차례의 날짜
 }
 
 /** 분류와 색. 흰 글씨가 잘 보이는 진한 색만 씀 */
@@ -42,18 +46,42 @@ const readAt = (v: unknown, allDay: boolean): string => {
 };
 const text = (v: unknown) => String(v ?? '').replace(/^'/, '').trim();
 
+const DAYS = '일월화수목금토';
+export const weekday = (d: string) => { const [y, m, n] = d.slice(0, 10).split('-').map(Number); return DAYS[new Date(y, m - 1, n).getDay()]; };
+const readRepeat = (r: Record<string, unknown>, start: string) => {
+  const repeat = [...DAYS].filter((d) => text(r['반복요일']).includes(d)).join(','), until = readAt(r['반복종료'], true);
+  if (!repeat || !until || until < start.slice(0, 10)) return { repeat: '', until: '', skip: [] };
+  // 뺀 날이 하나뿐이면 시트가 날짜로 바꿔 놓았을 수 있음
+  const raw = text(r['반복제외']), skip = (/T.*Z$/.test(raw) ? [readAt(raw, true)] : raw.split(',').map((x) => readAt(x, true))).filter(Boolean);
+  return { repeat, until, skip };
+};
+/** 반복 일정을 날짜마다 하나씩 펼침 */
+export const expand = (e: CalEvent): CalEvent[] => {
+  if (!e.repeat) return [e];
+  const out: CalEvent[] = [], first = e.start.slice(0, 10), gap = daysBetween(first, e.end.slice(0, 10));
+  for (let d = first, n = 0; d <= e.until && n < 1100; d = addDays(d, 1), n++) {
+    if (e.repeat.includes(weekday(d)) && !e.skip.includes(d)) out.push({ ...e, start: d + e.start.slice(10), end: addDays(d, gap) + e.end.slice(10), day: d });
+  }
+  return out;
+};
+export const daysBetween = (a: string, b: string) => { const t = (x: string) => { const [y, m, n] = x.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, n); }; return Math.round((t(b) - t(a)) / 864e5); };
+/** 반복 전체를 며칠 옮김. 요일과 뺀 날도 함께 밀림 */
+export const shiftRepeat = (e: CalEvent, n: number) => ({
+  repeat: [...DAYS].filter((d) => e.repeat.includes(DAYS[(DAYS.indexOf(d) - n % 7 + 7) % 7])).join(','), until: addDays(e.until, n), skip: e.skip.map((d) => addDays(d, n)),
+});
+
 export const fromRow = (r: Record<string, unknown>): CalEvent | null => {
   const allDay = /^(y|true|1|종일)$/i.test(text(r['종일']));
   const start = readAt(r['시작'], allDay), id = text(r['일정ID']);
   if (!id || !start) return null;
   let end = readAt(r['종료'], allDay);
   if (!end || end < start || (!allDay && end === start)) end = allDay ? start : addMinutes(start, 60);
-  return { id, title: text(r['일정명']) || '제목 없음', allDay, start, end, kind: kindOf(text(r['분류'])), place: text(r['장소']), memo: text(r['메모']), by: text(r['작성자']) };
+  return { id, title: text(r['일정명']) || '제목 없음', allDay, start, end, kind: kindOf(text(r['분류'])), place: text(r['장소']), memo: text(r['메모']), by: text(r['작성자']), ...readRepeat(r, start) };
 };
 /** 앞에 ' 를 붙여 시트가 날짜나 수식으로 바꾸지 않고 글자 그대로 두게 함 */
 export const toRow = (e: CalEvent) => {
   const q = (v: string) => (v ? `'${v}` : '');
-  return { '일정ID': e.id, '일정명': q(e.title), '시작': q(e.start.replace('T', ' ')), '종료': q(e.end.replace('T', ' ')), '종일': e.allDay ? 'Y' : 'N', '분류': e.kind, '장소': q(e.place), '메모': q(e.memo), '작성자': q(e.by), '수정일시': q(stamp(new Date()).replace('T', ' ')) };
+  return { '일정ID': e.id, '일정명': q(e.title), '시작': q(e.start.replace('T', ' ')), '종료': q(e.end.replace('T', ' ')), '종일': e.allDay ? 'Y' : 'N', '분류': e.kind, '장소': q(e.place), '메모': q(e.memo), '작성자': q(e.by), '반복요일': e.repeat, '반복종료': q(e.repeat && e.until), '반복제외': q(e.repeat ? e.skip.join(', ') : ''), '수정일시': q(stamp(new Date()).replace('T', ' ')) };
 };
 
 /** 비교용 구간 [처음, 끝) */
@@ -61,8 +89,7 @@ const span = (e: Pick<CalEvent, 'allDay' | 'start' | 'end'>) => (e.allDay ? [`${
 export const overlaps = (a: Pick<CalEvent, 'allDay' | 'start' | 'end'>, b: CalEvent) => { const [s, e] = span(a), [s2, e2] = span(b); return s < e2 && s2 < e; };
 export const onDay = (e: CalEvent, day: string) => { const [s, f] = span(e); return s < `${addDays(day, 1)}T00:00` && f > `${day}T00:00`; };
 
-const DAYS = '일월화수목금토';
-export const sayDay = (d: string) => { const [y, m, n] = d.slice(0, 10).split('-').map(Number); return `${m}월 ${n}일 (${DAYS[new Date(y, m - 1, n).getDay()]})`; };
+export const sayDay = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 (${weekday(d)})`;
 export const sayWhen = (e: Pick<CalEvent, 'allDay' | 'start' | 'end'>) => {
   const same = e.start.slice(0, 10) === e.end.slice(0, 10);
   if (e.allDay) return same ? `${sayDay(e.start)} 종일` : `${sayDay(e.start)} ~ ${sayDay(e.end)}`;
