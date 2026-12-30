@@ -30,6 +30,8 @@ const unpack = (kind: string, token: unknown): Row | null => {
   if (!t || !sig || !same(sig, mac(`${kind}.${t}`))) return null;
   try { const d = JSON.parse(Buffer.from(t, 'base64url').toString()); return d.e > Date.now() ? d : null; } catch { return null; }
 };
+/** 맞는 회원이 없을 때 넣는 값. 진짜 표시와 모양이 같아, 받은 쪽에서 가입 여부를 알 수 없음 */
+const noMark = () => mac(`none:${randomBytes(16).toString('hex')}`).slice(0, 16);
 const mark = (m: Row) => mac(`mpw:${str(m['비밀번호'])}`).slice(0, 16);
 const issue = (m: Row) => pack('member', { m: str(m['회원번호']), p: mark(m), e: Date.now() + TOKEN_MS });
 const show = (m: Row) => ({ id: str(m['아이디']), name: plain(m['이름']), email: plain(m['이메일']), phone: str(m['휴대폰']), joined: str(m['가입일']).slice(0, 10), sms: str(m['문자수신']) === '동의', mail: str(m['이메일수신']) === '동의' });
@@ -201,15 +203,15 @@ export async function handleHomepage(method: string, b: Row, gasUrl: string, not
           const out = await callSheet(gasUrl, { action: 'sendEmail', data: { recipients: [{ name: plain(m['이름']), email: plain(m['이메일']) }], subject: '[Super J Worship] 비밀번호 확인 코드', body: `{{name}}님, 안녕하세요.\n\n비밀번호를 새로 정할 때 쓰는 확인 코드입니다.\n\n${code}\n\n30분 안에 홈페이지에 적어 주세요. 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.\n\nSuper J Worship` } });
           if (out?.result !== 'success' || out.failed) return deny(502, '메일을 보내지 못했습니다. 잠시 뒤 다시 해 주세요.');
         }
-        return ok({ ticket: pack('reset', { m: m ? str(m['회원번호']) : '-', p: m ? mark(m) : '-', c: mac(`code:${id}:${code}`), i: id, e: Date.now() + 30 * 60e3 }) });
+        return ok({ ticket: pack('reset', { p: m ? mark(m) : noMark(), c: mac(`code:${id}:${code}`), i: id, e: Date.now() + 30 * 60e3 }) });
       }
       case 'reset': {
         const t = unpack('reset', b.ticket), code = str(b.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (!t) return deny(400, '시간이 지났습니다. 확인 코드를 다시 받아 주세요.');
         const key = `reset:${t.i}`;
         if (recent(key).length >= 8) return deny(429, '코드를 여러 번 틀려 잠시 막았습니다. 15분 뒤 다시 해 주세요.');
-        const m = same(mac(`code:${t.i}:${code}`), t.c) ? (await members(gasUrl)).find((x) => str(x['회원번호']) === t.m) : null;
-        if (!m || !same(mark(m), t.p)) { addFail(key); return deny(400, '확인 코드가 맞지 않습니다. 메일을 다시 확인해 주세요.'); }
+        const m = same(mac(`code:${t.i}:${code}`), t.c) ? (await members(gasUrl)).find((x) => str(x['아이디']) === t.i && str(x['상태']) === '활성' && same(mark(x), str(t.p))) : null;
+        if (!m) { addFail(key); return deny(400, '확인 코드가 맞지 않습니다. 메일을 다시 확인해 주세요.'); }
         if (badPw(String(b.next ?? ''), t.i)) return deny(400, '새 비밀번호를 확인해 주세요.');
         const next = { '회원번호': m['회원번호'], '비밀번호': await seal(String(b.next)) };
         await save(gasUrl, 'update', next);

@@ -124,13 +124,13 @@ async function findAccount(b: Row, gasUrl: string, ip: string): Promise<ApiResul
     if (!same(mac(`staff-code:${t.i}:${code}`), t.c)) { addFail(key); return deny(400, '확인 코드가 맞지 않습니다. 메일을 다시 확인해 주세요.', 'code'); }
     const users = await readUsers(gasUrl);
     if (!users) return deny(502, '구글시트를 읽지 못했습니다.');
-    const user = users.find((u) => idOf(u) === t.i);
-    if (!user || !ACTIVE.includes(statusOf(user)) || !same(pinMark(user), t.p)) return deny(400, '이미 쓴 코드입니다. 확인 코드를 다시 받아 주세요.', 'late');
+    const user = users.find((u) => idOf(u).toLowerCase() === t.i.toLowerCase() && same(pinMark(u), t.p));
+    if (!user || !ACTIVE.includes(statusOf(user))) return deny(400, '이미 쓴 코드입니다. 확인 코드를 다시 받아 주세요.', 'late');
     if (same(pinOf(user), pin)) return deny(400, '지금 쓰는 비밀번호와 다르게 정하세요.');
     // 0으로 시작하는 번호나 날짜처럼 보이는 글자를 시트가 바꾸지 않도록 글자로 저장
     const data = { [user['아이디'] !== undefined ? '아이디' : 'id']: user['아이디'] ?? user.id, [user['PIN'] !== undefined ? 'PIN' : 'pin']: /^[1-9]\d{0,14}$/.test(pin) ? pin : `'${pin}` };
     const out = await callSheet(gasUrl, { action: 'update', sheetName: 'User_Master', sheet: 'User_Master', data, payload: data });
-    const saved = out && out.result !== 'error' && !out.error ? (await readUsers(gasUrl))?.find((u) => idOf(u) === t.i) : null;
+    const saved = out && out.result !== 'error' && !out.error ? (await readUsers(gasUrl))?.find((u) => idOf(u) === idOf(user)) : null;
     if (!saved || !same(pinOf(saved), pin)) return deny(502, '새 비밀번호를 저장하지 못했습니다. 관리자에게 문의하세요.');
     fails.delete(`id:${t.i.toLowerCase()}`);
     return { status: 200, body: { result: 'success' } };
@@ -149,10 +149,11 @@ async function findAccount(b: Row, gasUrl: string, ip: string): Promise<ApiResul
     if (found.length && !(await sendMail(gasUrl, found[0], '[Super j Worship ERP] 아이디 안내', `{{name}}님, 안녕하세요.\n\nERP에 등록된 아이디입니다.\n\n${found.map(idOf).join('\n')}\n\n요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.\n\nSuper j Worship ERP`))) return deny(502, '메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.');
     return { status: 200, body: { result: 'success' } };
   }
-  const user = found[0], id = user ? idOf(user) : word;
+  // 표에는 적은 그대로의 아이디와, 계정이 없어도 모양이 같은 값을 넣어 계정이 있는지 알 수 없게 함
+  const user = found[0], id = word;
   const code = Array.from(randomBytes(8), (x) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join('');
   if (user && !(await sendMail(gasUrl, user, '[Super j Worship ERP] 비밀번호 확인 코드', `{{name}}님, 안녕하세요.\n\nERP 비밀번호(PIN)를 새로 정할 때 쓰는 확인 코드입니다.\n\n${code}\n\n30분 안에 로그인 화면에 적어 주세요. 요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.\n\nSuper j Worship ERP`))) return deny(502, '메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.');
-  return { status: 200, body: { result: 'success', ticket: packTicket({ i: id, p: user ? pinMark(user) : '-', c: mac(`staff-code:${id}:${code}`), e: Date.now() + 30 * 60e3 }) } };
+  return { status: 200, body: { result: 'success', ticket: packTicket({ i: id, p: user ? pinMark(user) : mac(`none:${randomBytes(16).toString('hex')}`).slice(0, 16), c: mac(`staff-code:${id}:${code}`), e: Date.now() + 30 * 60e3 }) } };
 }
 
 /** /api/session : 로그인, 출입증 갱신, 직원 가입 신청, ID·PW 찾기 */
