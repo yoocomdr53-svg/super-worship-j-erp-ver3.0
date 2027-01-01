@@ -165,8 +165,8 @@ export const saveAttendanceConfig = async (config: ClassTimeConfig[]): Promise<{
  * - 이 기기 값이 더 최근인데 시트에 없으면(예: 저장 실패) 시트에 다시 저장 시도
  */
 export const syncAttendanceConfig = async (base: ClassTimeConfig[]): Promise<ClassTimeConfig[]> => {
-  const local = getLocalAttendanceConfig();
   const sheet = await loadAttendanceConfigWithTime(true);
+  const local = getLocalAttendanceConfig(); // 시트를 읽는 사이에 새로 저장한 값이 있을 수 있어 나중에 읽음
   if (sheet && (!local || sheet.updatedAt >= local.savedAt)) {
     const merged = mergeConfig(base, sheet.config);
     setLocal(merged, sheet.updatedAt);
@@ -188,4 +188,15 @@ export const isLateNow = (c: ClassTimeConfig, now = new Date()) => {
   const limit = new Date(now);
   limit.setHours(h, m + (Number(c.lateThresholdMinutes) || 0), 0, 0);
   return now > limit;
+};
+
+/**
+ * 이미 지각으로 저장된 기록이 지금의 시간 기준으로도 지각인지
+ * (시간을 고치기 전에 찍힌 지각을 바로잡는 데 사용 — 실제 입실한 시각으로 따지고, 입실 시각이 없으면 지금 시각)
+ */
+export const isStillLate = (c: ClassTimeConfig, checkInTime?: any, now = new Date()) => {
+  const entry = parseSheetTime(checkInTime);
+  if (!entry) return isLateNow(c, now);
+  const min = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  return min(entry) >= min(c.startTime) + (Number(c.lateThresholdMinutes) || 0);
 };

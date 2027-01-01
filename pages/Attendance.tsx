@@ -12,7 +12,7 @@ import LoadingBar from '../components/LoadingBar';
 import { Dialog } from '../components/Dialog';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { KeypadAttendanceResult } from '../components/KeypadKiosk';
-import { syncAttendanceConfig, saveAttendanceConfig } from '../attendanceConfig';
+import { syncAttendanceConfig, saveAttendanceConfig, isStillLate } from '../attendanceConfig';
 
 const Attendance: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState(MOCK_CLASSES[0].id);
@@ -682,8 +682,12 @@ const Attendance: React.FC = () => {
     if (existingRecordIndex >= 0) {
         const record = currentAttendanceData[existingRecordIndex];
 
+        // 시간을 고치기 전에 지각으로 찍혔지만 지금 기준으로는 지각이 아니면 출석으로 바로잡음 (사유가 적힌 기록은 그대로 둠)
+        const fixLate = record.status === AttendanceStatus.LATE && !record.reason && !isStillLate(typeConfig, record.checkInTime, now);
+        if (fixLate) status = AttendanceStatus.PRESENT;
+
         // 이미 출석 또는 지각 처리된 경우
-        if (record.status === AttendanceStatus.PRESENT || record.status === AttendanceStatus.LATE) {
+        if (!fixLate && (record.status === AttendanceStatus.PRESENT || record.status === AttendanceStatus.LATE)) {
             const alreadyStatusText = record.status === AttendanceStatus.LATE ? '이미 지각처리 되었습니다' : '이미 출석처리 되었습니다';
             
             if (!silent && 'speechSynthesis' in window) {
@@ -702,7 +706,7 @@ const Attendance: React.FC = () => {
         updatedRecord = {
             ...record,
             status: status,
-            checkInTime: currentTimeString,
+            checkInTime: (fixLate && record.checkInTime) || currentTimeString,
             reason: ''
         };
         

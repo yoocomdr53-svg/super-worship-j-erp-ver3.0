@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Delete, UserCheck, ClipboardCheck, Loader2, LogOut, Pencil, Check, X, Clock, RefreshCw } from 'lucide-react';
 import { sheetService } from '../sheetService';
 import { speakKo } from '../components/KeypadKiosk';
-import { syncAttendanceConfig, saveAttendanceConfig, isLateNow } from '../attendanceConfig';
+import { parseSheetTime, syncAttendanceConfig, saveAttendanceConfig, isLateNow, isStillLate } from '../attendanceConfig';
 import { AttendanceType, ClassTimeConfig, Student } from '../types';
 
 /**
@@ -16,7 +16,7 @@ import { AttendanceType, ClassTimeConfig, Student } from '../types';
 
 type Mode = 'attendance' | 'register';
 type Feedback = { tone: 'ok' | 'warn' | 'error'; title: string; detail?: string } | null;
-type TodayRecord = { id: string; studentId: string; status: string; type: AttendanceType };
+type TodayRecord = { id: string; studentId: string; status: string; type: AttendanceType; checkIn?: string; reason?: string };
 type RecentItem = { time: string; name: string; result: string; tone: 'ok' | 'warn' | 'error' };
 
 const DEFAULT_CONFIG: ClassTimeConfig[] = [
@@ -150,9 +150,9 @@ const KeypadAttendance: React.FC = () => {
   const saveConfigDraft = async () => {
     const toSave = configDraft.map(c => ({ ...c, lateThresholdMinutes: Number(c.lateThresholdMinutes) || 0 }));
     setSavingConfig(true);
+    setConfig(toSave); // 시트 저장을 기다리는 동안에도 새 시간으로 판정
     const result = await saveAttendanceConfig(toSave);
     setSavingConfig(false);
-    setConfig(toSave);
     setEditingConfig(false);
     setConfigMsg({ ok: result.ok, text: result.message });
     window.setTimeout(() => setConfigMsg(null), 6000);
@@ -181,6 +181,8 @@ const KeypadAttendance: React.FC = () => {
           studentId: String(getValue(r, ['수강생번호', 'studentId']) || '').trim(),
           status: String(getValue(r, ['상태', 'status']) || '').trim(),
           date: normalizeDate(String(getValue(r, ['날짜', 'date']) || '')),
+          checkIn: parseSheetTime(getValue(r, ['입실시간', 'checkInTime'])),
+          reason: String(getValue(r, ['사유', 'reason']) || '').trim(),
           type: t,
         })).filter((r: any) => r.date === d);
       setTodayRecords([
@@ -255,14 +257,17 @@ const KeypadAttendance: React.FC = () => {
     const n = student.name;
     const d = localDate();
     const existing = todayRecords.find(r => r.studentId === student.id && r.type === type);
-    if (existing && (existing.status === '출석' || existing.status === '지각')) {
+    // 시간을 고치기 전에 지각으로 찍혔지만 지금 기준으로는 지각이 아니면 출석으로 바로잡음 (사유가 적힌 기록은 그대로 둠)
+    const fixLate = existing?.status === '지각' && !existing.reason && !isStillLate(currentConfig, existing.checkIn);
+    if (existing && !fixLate && (existing.status === '출석' || existing.status === '지각')) {
       const late = existing.status === '지각';
       show({ tone: late ? 'warn' : 'ok', title: `${n}님`, detail: `이미 ${late ? '지각' : '출석'} 처리되었습니다` }, `${n}님 이미 ${late ? '지각' : '출석'} 처리되었습니다`, undefined, n);
       return;
     }
 
     const c = currentConfig;
-    const isLate = isLateNow(c);
+    const isLate = !fixLate && isLateNow(c);
+    const checkIn = (fixLate && existing?.checkIn) || hhmm();
     const statusText = isLate ? '지각' : '출석';
 
     const recordId = existing?.id || `${student.id}-${type === AttendanceType.SPECIAL ? 'S' : 'F'}-${d.replace(/-/g, '').slice(2)}`;
@@ -273,20 +278,21 @@ const KeypadAttendance: React.FC = () => {
       '성명': student.name,
       '구분': typeLabel(type),
       '상태': statusText,
-      '입실시간': hhmm(),
+      '입실시간': checkIn,
       '사유': '',
     };
     if (type === AttendanceType.FUNCTIONAL) data['수강과목'] = student.course || '';
 
     // 화면에는 바로 반영하고, 시트 저장은 뒤에서 진행
-    setTodayRecords(prev => [...prev.filter(r => !(r.studentId === student.id && r.type === type)), { id: recordId, studentId: student.id, status: statusText, type }]);
-    show({ tone: isLate ? 'warn' : 'ok', title: `${n}님 ${statusText}`, detail: `${statusText} 처리되었습니다` }, `${n}님 ${statusText}입니다`, undefined, n);
+    setTodayRecords(prev => [...prev.filter(r => !(r.studentId === student.id && r.type === type)), { id: recordId, studentId: student.id, status: statusText, type, checkIn }]);
+    show({ tone: isLate ? 'warn' : 'ok', title: `${n}님 ${statusText}`, detail: fixLate ? '바뀐 시간 기준으로 지각을 출석으로 고쳤습니다' : `${statusText} 처리되었습니다` }, `${n}님 ${statusText}입니다`, undefined, n);
 
     const targetSheet = type === AttendanceType.SPECIAL ? 'Special_Attendance' : 'Functional_Attendance';
     sheetService.sendAction(targetSheet, existing ? 'update' : 'add', data).then(ok => {
       if (!ok) {
         setRecent(prev => [{ time: hhmm(), name: n, result: '시트 저장 실패 - 출석관리에서 확인하세요', tone: 'error' as const }, ...prev].slice(0, 6));
         setTodayRecords(prev => prev.filter(r => !(r.studentId === student.id && r.type === type && r.id === recordId && !existing)));
+        if (fixLate && existing) setTodayRecords(prev => prev.map(r => (r.id === recordId && r.type === existing.type ? existing : r)));
       }
     }).catch(() => {});
   };
