@@ -233,7 +233,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, logoutReason }) => {
               <div className="bg-blue-600 p-2 rounded-xl text-white">
                 <BookOpen size={20} />
               </div>
-              <span className="font-black text-xl text-slate-900">Super j Worship ERP Ver3.0</span>
+              <span className="font-black text-xl text-slate-900">Super j Worship ERP Ver3.1</span>
             </div>
             
             <h1 className="text-3xl font-black text-slate-900 mb-2">

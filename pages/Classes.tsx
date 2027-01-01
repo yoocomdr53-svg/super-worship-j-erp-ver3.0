@@ -18,6 +18,7 @@ import {
   MoreVertical
 } from 'lucide-react';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
 interface ClassDefinition {
@@ -41,6 +42,7 @@ const INITIAL_CLASSES: ClassDefinition[] = [
 
 const Classes: React.FC = () => {
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid'); // 보기 모드 상태
   const [searchTerm, setSearchTerm] = useState('');
   const [classStats, setClassStats] = useState<ClassStat[]>([]);
@@ -58,7 +60,7 @@ const Classes: React.FC = () => {
   });
 
   const fetchClassData = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const isConnected = sheetService.isConnected();
     
     try {
@@ -104,7 +106,7 @@ const Classes: React.FC = () => {
     } catch (error) {
       console.error("Failed to fetch class data:", error);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent) { setLoading(false); setIsFetching(false); }
     }
   };
 
@@ -191,17 +193,12 @@ const Classes: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-in slide-in-from-top-4 duration-500 pb-20">
-      {loading && (
-        <div className="fixed inset-0 z-[100] bg-white/60 backdrop-blur-[2px] flex flex-col items-center justify-center">
-          <div className="bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 flex flex-col items-center gap-4 animate-in zoom-in-95">
-            <Loader2 className="text-blue-600 animate-spin" size={48} />
-            <div className="text-center">
-              <p className="text-lg font-bold text-slate-800">데이터 처리 중...</p>
-              <p className="text-sm text-slate-500 mt-1">강좌 정보를 동기화하고 있습니다.</p>
-            </div>
-          </div>
-        </div>
-      )}
+      <LoadingBar
+        id={isFetching ? 'Classes' : 'Classes_save'}
+        show={loading}
+        title={isFetching ? '데이터 불러오는 중...' : '데이터 처리 중...'}
+        detail={isFetching ? '강좌 최신 데이터를 가져옵니다.' : '강좌 정보를 저장하고 있습니다.'}
+      />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

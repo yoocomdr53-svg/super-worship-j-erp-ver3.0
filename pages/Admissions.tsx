@@ -30,6 +30,7 @@ import {
   Download
 } from 'lucide-react';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { ScoreRecord, Assignment, Material, AttendanceRecord, AttendanceStatus, AttendanceType } from '../types';
 import {
@@ -528,12 +529,7 @@ const Admissions: React.FC = () => {
         })}
       </div>
 
-      {loading && !processingId && (
-        <div className="flex flex-col items-center justify-center py-20 gap-4">
-          <Loader2 className="animate-spin text-blue-600" size={40} />
-          <p className="text-slate-400 font-bold">데이터를 동기화 중...</p>
-        </div>
-      )}
+      <LoadingBar id="Admissions" show={loading && !processingId} variant="inline" detail="입학 행정 최신 데이터를 가져옵니다." />
 
       {/* Tab Content */}
       {!loading && (

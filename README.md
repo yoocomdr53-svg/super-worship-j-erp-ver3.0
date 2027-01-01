@@ -1,4 +1,4 @@
-# Super j Worship ERP Ver3.0
+# Super j Worship ERP Ver3.1
 
 학원 운영 통합 ERP (React + Vite). **DB는 구글 스프레드시트(Apps Script 웹 앱)** 를 그대로 사용하고,
 GitHub에 올려 **Vercel 또는 Netlify** 로 배포하도록 설정되어 있습니다.
@@ -19,7 +19,7 @@ GitHub에 올려 **Vercel 또는 Netlify** 로 배포하도록 설정되어 있�
 
 ## 2. GitHub 업로드
 ```bash
-git init && git add . && git commit -m "Super j Worship ERP 3.0"
+git init && git add . && git commit -m "Super j Worship ERP 3.1"
 git branch -M main
 git remote add origin https://github.com/<계정>/<저장소>.git
 git push -u origin main

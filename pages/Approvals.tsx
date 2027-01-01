@@ -16,6 +16,7 @@ import {
 import { User, ApprovalDocument, ApprovalType, ApprovalStatus, ApprovalLine } from '../types';
 import { MOCK_APPROVALS } from '../constants';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 
 interface ApprovalsProps {
   user: User;
@@ -305,9 +306,7 @@ const Approvals: React.FC<ApprovalsProps> = ({ user }) => {
 
         <div className="flex-1 overflow-auto p-4 custom-scrollbar">
           {loading ? (
-            <div className="flex justify-center items-center h-full text-slate-400">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-            </div>
+            <LoadingBar id="Approvals" show variant="inline" detail="결재 최신 데이터를 가져옵니다." />
           ) : filteredApprovals.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-3">
               <FileText size={48} className="text-slate-300" />

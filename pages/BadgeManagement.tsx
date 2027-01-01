@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { MOCK_STUDENTS } from '../constants';
 import { Student } from '../types';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -105,6 +106,7 @@ interface DesignSettings {
 
 const BadgeManagement: React.FC = () => {
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [students, setStudents] = useState<Student[]>([]);
   const [instructors, setInstructors] = useState<Student[]>([]);
   const [filteredStudents, setFilteredStudents] = useState<Student[]>([]);
@@ -174,7 +176,7 @@ const BadgeManagement: React.FC = () => {
   };
 
   const fetchStudents = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const isConnected = sheetService.isConnected();
     try {
       if (isConnected) {
@@ -230,7 +232,7 @@ const BadgeManagement: React.FC = () => {
     } catch (e) {
       console.error(e);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent) { setLoading(false); setIsFetching(false); }
     }
   };
 
@@ -569,6 +571,7 @@ const BadgeManagement: React.FC = () => {
 
   return (
     <div className="h-[calc(100vh-120px)] flex flex-col gap-6 animate-in fade-in duration-500">
+      <LoadingBar id="BadgeManagement" show={isFetching} variant="inline" detail="수강생 최신 데이터를 가져옵니다." />
       <div className="flex justify-between items-center shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-3">

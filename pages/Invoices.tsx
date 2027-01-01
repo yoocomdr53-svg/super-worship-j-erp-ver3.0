@@ -20,11 +20,13 @@ import {
 } from 'lucide-react';
 import html2pdf from 'html2pdf.js';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { Payment, Student, Registration } from '../types';
 
 const Invoices: React.FC = () => {
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [searchTerm, setSearchTerm] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [showSendModal, setShowSendModal] = useState(false);
@@ -53,7 +55,7 @@ const Invoices: React.FC = () => {
 
   // 데이터 가져오기
   const fetchData = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const isConnected = sheetService.isConnected();
 
     if (isConnected) {
@@ -114,7 +116,7 @@ const Invoices: React.FC = () => {
         console.error("Fetch Error:", err);
       }
     }
-    if (!silent) setLoading(false);
+    if (!silent) { setLoading(false); setIsFetching(false); }
   };
 
   useEffect(() => {
@@ -333,12 +335,12 @@ const Invoices: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-500 pb-20">
-      {loading && (
-        <div className="fixed inset-0 z-[100] bg-white/60 backdrop-blur-[2px] flex flex-col items-center justify-center">
-          <Loader2 className="text-blue-600 animate-spin mb-2" size={48} />
-          <p className="font-bold text-slate-600">데이터 로딩 중...</p>
-        </div>
-      )}
+      <LoadingBar
+        id={isFetching ? 'Invoices' : 'Invoices_save'}
+        show={loading}
+        title={isFetching ? '데이터 불러오는 중...' : '처리 중...'}
+        detail={isFetching ? '수납·수강생 최신 데이터를 가져옵니다.' : '잠시만 기다려 주세요.'}
+      />
 
       {/* 헤더 */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">

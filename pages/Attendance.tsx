@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import { MOCK_STUDENTS, MOCK_CLASSES } from '../constants';
 import { AttendanceStatus, AttendanceType, AttendanceRecord, ClassTimeConfig, Student } from '../types';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { Dialog } from '../components/Dialog';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { KeypadAttendanceResult } from '../components/KeypadKiosk';
@@ -22,6 +23,7 @@ const Attendance: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [filteredStudents, setFilteredStudents] = useState<Student[]>([]); // Filtered for display
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [courses, setCourses] = useState<string[]>([]); // Available courses
   const [selectedCourse, setSelectedCourse] = useState<string>('전체'); // Selected course filter
 
@@ -211,7 +213,7 @@ const Attendance: React.FC = () => {
   const fetchData = useCallback(async (force: boolean | string[] = false, silent = false) => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     
     const isConnected = sheetService.isConnected();
     const targetSheet = currentType === AttendanceType.SPECIAL ? 'Special_Attendance' : 'Functional_Attendance';
@@ -430,7 +432,7 @@ const Attendance: React.FC = () => {
         // Do not reset to MOCK_STUDENTS on error to prevent UI from disappearing
         // setStudents(MOCK_STUDENTS);
     } finally {
-        if (!silent) setLoading(false);
+        if (!silent) { setLoading(false); setIsFetching(false); }
         isFetchingRef.current = false;
         setModifiedIds(new Set()); // Reset modifications on reload
     }
@@ -1233,6 +1235,7 @@ const Attendance: React.FC = () => {
         onCancel={dialogState.onCancel}
       />
       <div className="space-y-6 animate-in fade-in duration-500 relative">
+      <LoadingBar id="Attendance" show={isFetching} variant="inline" detail="출석 최신 데이터를 가져옵니다." />
       <style>{`
         @keyframes scan-pulse {
           0% { opacity: 0.2; transform: translateY(-50%) scaleX(0.95); }

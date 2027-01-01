@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { MOCK_STUDENTS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
@@ -26,6 +27,7 @@ interface StudentBarcode {
 const BarcodeManagement: React.FC = () => {
   const [students, setStudents] = useState<StudentBarcode[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -47,7 +49,7 @@ const BarcodeManagement: React.FC = () => {
   };
 
   const fetchStudents = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const isConnected = sheetService.isConnected();
     
     try {
@@ -91,7 +93,7 @@ const BarcodeManagement: React.FC = () => {
     } catch (error) {
       console.error("Barcode data fetch error:", error);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent) { setLoading(false); setIsFetching(false); }
     }
   };
 
@@ -276,14 +278,12 @@ const BarcodeManagement: React.FC = () => {
         </div>
       )}
 
-      {loading && (
-        <div className="fixed inset-0 z-[100] bg-white/60 backdrop-blur-[2px] flex flex-col items-center justify-center">
-          <div className="bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 flex flex-col items-center gap-4 animate-in zoom-in-95">
-            <Loader2 className="text-blue-600 animate-spin" size={48} />
-            <p className="text-lg font-bold text-slate-800 tracking-tight">데이터 생성 중...</p>
-          </div>
-        </div>
-      )}
+      <LoadingBar
+        id={isFetching ? 'BarcodeManagement' : 'BarcodeManagement_save'}
+        show={loading}
+        title={isFetching ? '데이터 불러오는 중...' : '처리 중...'}
+        detail={isFetching ? '수강생 QR코드 최신 데이터를 가져옵니다.' : '잠시만 기다려 주세요.'}
+      />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

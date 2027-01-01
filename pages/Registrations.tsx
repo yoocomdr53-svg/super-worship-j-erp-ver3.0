@@ -7,6 +7,7 @@ import jsQR from 'jsqr';
 import { io, Socket } from '../socketClient';
 import { Registration, Student, Payment } from '../types';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { notifyTelegram } from '../telegramNotify';
 import { MOCK_REGISTRATIONS, MOCK_PAYMENTS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -87,6 +88,7 @@ const Registrations: React.FC<RegistrationsProps> = ({ user }) => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0); 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -345,7 +347,7 @@ const Registrations: React.FC<RegistrationsProps> = ({ user }) => {
   };
 
   const fetchData = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const connected = sheetService.isConnected();
     setIsConnected(connected);
     
@@ -427,7 +429,7 @@ const Registrations: React.FC<RegistrationsProps> = ({ user }) => {
     } catch (error) {
       console.error("Data fetch error:", error);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent) { setLoading(false); setIsFetching(false); }
     }
   };
 
@@ -997,37 +999,13 @@ const Registrations: React.FC<RegistrationsProps> = ({ user }) => {
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-20 relative">
       {/* ... (Progress Bar - unchanged) ... */}
-      {loading && (
-        <div className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-200">
-          <div className="bg-white p-8 rounded-[2.5rem] shadow-2xl border border-slate-100 w-full max-w-sm flex flex-col items-center gap-6">
-            <div className="relative">
-                <div className="w-24 h-24 rounded-full border-4 border-slate-100 flex items-center justify-center">
-                    <CloudUpload size={40} className={`text-blue-600 ${uploadProgress < 100 ? 'animate-bounce' : ''}`} />
-                </div>
-                <svg className="absolute top-0 left-0 w-24 h-24 transform -rotate-90">
-                    <circle 
-                        cx="48" cy="48" r="44" 
-                        fill="transparent" 
-                        stroke="#2563eb" 
-                        strokeWidth="4" 
-                        strokeDasharray="276.46" 
-                        strokeDashoffset={276.46 - (276.46 * uploadProgress) / 100}
-                        className="transition-all duration-300 ease-out"
-                    />
-                </svg>
-            </div>
-            
-            <div className="w-full space-y-2 text-center">
-                <h3 className="text-xl font-black text-slate-800 tracking-tight">
-                    {uploadProgress < 100 ? '데이터 동기화 중...' : '완료되었습니다!'}
-                </h3>
-                <p className="text-xs font-bold text-slate-400">
-                    클라우드 서버에 안전하게 저장하고 있습니다.<br/>({Math.round(uploadProgress)}%)
-                </p>
-            </div>
-          </div>
-        </div>
-      )}
+      <LoadingBar
+        id={isFetching ? 'Registrations' : 'Registrations_save'}
+        show={loading}
+        progress={isFetching ? undefined : uploadProgress}
+        title={isFetching ? '데이터 불러오는 중...' : '데이터 저장 중...'}
+        detail={isFetching ? '수강등록 최신 데이터를 가져옵니다.' : '클라우드 서버에 안전하게 저장하고 있습니다.'}
+      />
 
       {/* [New] Connection Warning Banner */}
       {!isConnected && (

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Lead, LeadStatus } from '../types';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { notifyTelegram } from '../telegramNotify';
 import { MOCK_LEADS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
@@ -38,6 +39,7 @@ import LeadBoard, { STAGES, showPhone, stageOf, toward } from '../components/Lea
 const Leads: React.FC = () => {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [uploadProgress, setUploadProgress] = useState(0); // [신규]
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
@@ -66,7 +68,7 @@ const Leads: React.FC = () => {
   });
 
   const fetchLeads = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const isConnected = sheetService.isConnected();
 
     if (isConnected) {
@@ -107,7 +109,7 @@ const Leads: React.FC = () => {
     } else {
       setLeads(MOCK_LEADS);
     }
-    if (!silent) setLoading(false);
+    if (!silent) { setLoading(false); setIsFetching(false); }
   };
 
   useEffect(() => {
@@ -282,44 +284,13 @@ const Leads: React.FC = () => {
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-500 pb-20 relative">
       
       {/* [수정] Progress Bar Modal Overlay */}
-      {loading && (
-        <div className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-200">
-          <div className="bg-white p-8 rounded-[2.5rem] shadow-2xl border border-slate-100 w-full max-w-sm flex flex-col items-center gap-6">
-            <div className="relative">
-                <div className="w-24 h-24 rounded-full border-4 border-slate-100 flex items-center justify-center">
-                    <CloudUpload size={40} className={`text-blue-600 ${uploadProgress < 100 ? 'animate-bounce' : ''}`} />
-                </div>
-                <svg className="absolute top-0 left-0 w-24 h-24 transform -rotate-90">
-                    <circle 
-                        cx="48" cy="48" r="44" 
-                        fill="transparent" 
-                        stroke="#2563eb" 
-                        strokeWidth="4" 
-                        strokeDasharray="276.46" 
-                        strokeDashoffset={276.46 - (276.46 * uploadProgress) / 100}
-                        className="transition-all duration-300 ease-out"
-                    />
-                </svg>
-            </div>
-            
-            <div className="w-full space-y-2 text-center">
-                <h3 className="text-xl font-black text-slate-800 tracking-tight">
-                    {uploadProgress < 100 ? '데이터 동기화 중...' : '완료되었습니다!'}
-                </h3>
-                <p className="text-xs font-bold text-slate-400">
-                    클라우드 서버에 안전하게 저장하고 있습니다.<br/>({Math.round(uploadProgress)}%)
-                </p>
-            </div>
-
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div 
-                    className="h-full bg-blue-600 transition-all duration-300 ease-out"
-                    style={{ width: `${uploadProgress}%` }}
-                ></div>
-            </div>
-          </div>
-        </div>
-      )}
+      <LoadingBar
+        id={isFetching ? 'Leads' : 'Leads_save'}
+        show={loading}
+        progress={isFetching ? undefined : uploadProgress}
+        title={isFetching ? '데이터 불러오는 중...' : '데이터 저장 중...'}
+        detail={isFetching ? '상담 최신 데이터를 가져옵니다.' : '클라우드 서버에 안전하게 저장하고 있습니다.'}
+      />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>

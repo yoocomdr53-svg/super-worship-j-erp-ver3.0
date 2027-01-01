@@ -58,6 +58,7 @@ import PhotoCaptureWindow from './pages/PhotoCaptureWindow';
 import Notices from './pages/Notices';
 import { GlobalNotifier } from './components/GlobalNotifier';
 import MobileBottomNav from './components/MobileBottomNav';
+import LoadingBar from './components/LoadingBar';
 import { InstallPWA } from './components/InstallPWA';
 import InAppBrowserOverlay from './components/InAppBrowserOverlay';
 import { clearToken, getToken, sheetService } from './sheetService';
@@ -201,7 +202,7 @@ const Layout = ({ children, user, onLogout, permissions }: { children?: React.Re
                 <div className="bg-blue-600 p-2 rounded-lg text-white shrink-0">
                   <BookOpen size={24} />
                 </div>
-                <h1 className="text-lg font-bold text-slate-800 tracking-tighter whitespace-nowrap overflow-hidden text-ellipsis flex-1">Super j Worship ERP Ver3.0</h1>
+                <h1 className="text-lg font-bold text-slate-800 tracking-tighter whitespace-nowrap overflow-hidden text-ellipsis flex-1">Super j Worship ERP Ver3.1</h1>
                 <button onClick={() => setSidebarOpen(false)} className="ml-auto lg:hidden text-slate-400 shrink-0">
                     <X size={20} />
                 </button>
@@ -586,23 +587,7 @@ const App: React.FC = () => {
 
   // 인증 로딩 화면
   if (loadingAuth) {
-      return (
-        <div key="loading-screen" className="h-screen w-screen flex flex-col items-center justify-center bg-[#f8fafc]">
-            <div className="relative">
-                <div className="animate-spin rounded-full h-16 w-16 border-4 border-blue-100 border-t-blue-600"></div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="w-2 h-2 bg-blue-600 rounded-full animate-ping"></div>
-                </div>
-            </div>
-            <div className="mt-8 flex flex-col items-center gap-2">
-                <p className="text-slate-600 font-black text-lg tracking-tight">Super j Worship ERP</p>
-                <div className="flex items-center gap-2 px-3 py-1 bg-white border border-slate-200 rounded-full shadow-sm">
-                    <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Initialising Session...</p>
-                </div>
-            </div>
-        </div>
-      );
+      return <LoadingBar id="App" show variant="page" title="프로그램 불러오는 중..." detail="로그인 정보와 메뉴 권한을 확인합니다." />;
   }
 
   // 로그인 화면 처리

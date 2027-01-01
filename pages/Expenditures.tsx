@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { Expenditure, BankTransaction, BankAccount, Invoice } from '../types';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
@@ -82,6 +83,7 @@ interface ExtendedExpenditure extends Expenditure {
 
 const Expenditures: React.FC = () => {
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [uploading, setUploading] = useState(false); // [신규] 업로드 상태
   const [uploadProgress, setUploadProgress] = useState(0); // [신규] 진행률 상태
   
@@ -147,7 +149,7 @@ const Expenditures: React.FC = () => {
   };
 
   const fetchData = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     const isConnected = sheetService.isConnected();
     if (isConnected) {
       try {
@@ -220,7 +222,7 @@ const Expenditures: React.FC = () => {
         { id: 'ACC-1', bank: 'KB국민', accountNumber: '123-45', owner: '운영', balance: 5000000 }
       ]);
     }
-    if (!silent) setLoading(false);
+    if (!silent) { setLoading(false); setIsFetching(false); }
   };
 
   useEffect(() => {
@@ -749,44 +751,13 @@ const Expenditures: React.FC = () => {
     <div className="space-y-6 animate-in fade-in duration-500 pb-20 relative">
       
       {/* Progress Bar Modal Overlay */}
-      {loading && (
-        <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center animate-in fade-in duration-200">
-          <div className="bg-white p-8 rounded-[2rem] shadow-2xl border border-slate-100 w-full max-w-sm flex flex-col items-center gap-6">
-            <div className="relative">
-                <div className="w-20 h-20 rounded-full border-4 border-slate-100 flex items-center justify-center">
-                    <CloudUpload size={32} className={`text-blue-500 ${uploadProgress < 100 ? 'animate-bounce' : ''}`} />
-                </div>
-                <svg className="absolute top-0 left-0 w-20 h-20 transform -rotate-90">
-                    <circle 
-                        cx="40" cy="40" r="36" 
-                        fill="transparent" 
-                        stroke="#3b82f6" 
-                        strokeWidth="4" 
-                        strokeDasharray="226.2" 
-                        strokeDashoffset={226.2 - (226.2 * uploadProgress) / 100}
-                        className="transition-all duration-300 ease-out"
-                    />
-                </svg>
-            </div>
-            
-            <div className="w-full space-y-2 text-center">
-                <h3 className="text-xl font-black text-slate-800 tracking-tight">
-                    {uploadProgress < 100 ? '데이터 저장 및 업로드 중...' : '완료되었습니다!'}
-                </h3>
-                <p className="text-sm font-bold text-slate-400">
-                    잠시만 기다려 주세요. ({Math.round(uploadProgress)}%)
-                </p>
-            </div>
-
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div 
-                    className="h-full bg-gradient-to-r from-blue-500 to-indigo-600 transition-all duration-300 ease-out"
-                    style={{ width: `${uploadProgress}%` }}
-                ></div>
-            </div>
-          </div>
-        </div>
-      )}
+      <LoadingBar
+        id={isFetching ? 'Expenditures' : 'Expenditures_save'}
+        show={loading}
+        progress={isFetching ? undefined : uploadProgress}
+        title={isFetching ? '데이터 불러오는 중...' : '데이터 처리 중...'}
+        detail={isFetching ? '지출·계좌 최신 데이터를 가져옵니다.' : '잠시만 기다려 주세요.'}
+      />
 
       {/* ... (Top Alerts, Header, Tabs code remains unchanged) ... */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

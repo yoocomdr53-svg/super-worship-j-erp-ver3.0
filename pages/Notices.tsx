@@ -4,6 +4,7 @@ import {
   MessageSquare, Plus, Search, Edit2, Trash2, X, RefreshCw, AlertCircle, Save, CheckCircle2, Megaphone, Eye, EyeOff, Globe
 } from 'lucide-react';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { Notice, User } from '../types';
 
 interface NoticesProps {
@@ -184,10 +185,7 @@ const Notices: React.FC<NoticesProps> = ({ user }) => {
 
   if (loading && notices.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
-        <p className="text-slate-500">공지사항을 불러오는 중...</p>
-      </div>
+      <LoadingBar id="Notices" show variant="inline" detail="공지사항 최신 데이터를 가져옵니다." />
     );
   }
 

@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { Payment, Student, Registration, BankAccount } from '../types';
 import { sheetService } from '../sheetService';
+import LoadingBar from '../components/LoadingBar';
 import { MOCK_PAYMENTS, MOCK_BANK_ACCOUNTS } from '../constants';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
@@ -115,6 +116,7 @@ const Payments: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false); // 불러오는 중 (저장 중과 구분)
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'unpaid'>('all');
@@ -175,7 +177,7 @@ const Payments: React.FC = () => {
   };
 
   const fetchAllData = async (force: boolean | string[] = false, silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) { setLoading(true); setIsFetching(true); }
     if (sheetService.isConnected()) {
       try {
         const data = await sheetService.fetchMultiple(['Payments', 'BankAccounts', 'Students', 'Registrations'], force);
@@ -269,7 +271,7 @@ const Payments: React.FC = () => {
       setBankAccounts(MOCK_BANK_ACCOUNTS as any);
       setStudents([]); // Or mock students if needed
     }
-    if (!silent) setLoading(false);
+    if (!silent) { setLoading(false); setIsFetching(false); }
   };
 
   useEffect(() => {
@@ -670,6 +672,7 @@ const Payments: React.FC = () => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700 pb-20">
+      <LoadingBar id="Payments" show={isFetching} variant="inline" detail="수납 최신 데이터를 가져옵니다." />
       {/* Header Section */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
