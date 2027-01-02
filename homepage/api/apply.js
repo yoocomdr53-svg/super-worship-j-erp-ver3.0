@@ -6,7 +6,7 @@
 import { ERP_URL } from '../lib/site.js';
 import { readBody, sameSite, token, tooMany } from '../lib/http.js';
 const FEES = ['150,000원', '100,000원', '120,000원', '200,000원'];
-const COURSES = ['찬양사역', '방송', '영상', '찬양춤', '수퍼북아카데미'];
+const COURSES = ['찬양사역', '방송', '영상', '찬양춤', '수퍼북아카데미', '기타 강의'];
 
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 /** 시트에서 수식으로 실행되지 않게 막음 */

@@ -114,7 +114,7 @@ async function chat(b: Row, gasUrl: string, ip: string): Promise<ApiResult> {
   const notices = (erp?.Notices || []).filter((n: Row) => isTrue(n['홈페이지']) && str(n['상태']) !== '비공개').slice(-8).map((n: Row) => `- ${str(n['제목'])}: ${str(n['내용']).slice(0, 300)}`);
   const events = d[T.event].map(showEvent).filter((e) => e.date >= today).slice(0, 15).map((e) => `- ${e.date} ${e.time} ${e.title}${e.place ? `, 장소 ${e.place}` : ''}${e.text ? `, ${e.text.slice(0, 150)}` : ''}`);
   const info = [
-    `오늘: ${today}`, `교육원: ${set.org || 'Super J Worship'}. 처음 배우는 분을 위한 노베이스 클래스. 과목: 찬양사역, 방송, 영상, 찬양춤, 수퍼북아카데미`,
+    `오늘: ${today}`, `교육원: ${set.org || 'Super J Worship'}. 처음 배우는 분을 위한 노베이스 클래스. 과목: 찬양사역, 방송, 영상, 찬양춤, 수퍼북아카데미, 기타 강의`,
     `수강 신청: 홈페이지의 [수강 신청]에서 신청서 4장을 적음. 만 14세 미만은 보호자가 연락해 신청. ${set.apply === '0' ? '지금은 신청을 받지 않음.' : '지금 신청을 받고 있음.'}`,
     `수강료: 과정에 따라 100,000원부터 200,000원까지. 납부: ${set.pay || '신청 확인 후 개별 안내'}. 환불: ${set.refund || '신청 확인 때 개별 안내'}`, `연락처: ${contact}`,
     `[자주 묻는 질문]\n${faqs.slice(0, 80).map((f) => `Q. ${f.q}\nA. ${f.a}`).join('\n').slice(0, 16000) || '없음'}`, `[다가오는 일정]\n${events.join('\n') || '없음'}`, `[공지]\n${notices.join('\n') || '없음'}`,
@@ -240,7 +240,7 @@ export async function eduAdminLoad(): Promise<Row> {
     ai: !!process.env.GEMINI_API_KEY,
   };
 }
-const SUBJECTS = ['찬양사역', '방송', '영상', '찬양춤', '수퍼북아카데미', '공통'];
+const SUBJECTS = ['찬양사역', '방송', '영상', '찬양춤', '수퍼북아카데미', '기타 강의', '공통'];
 export const EDU_ADMIN = ['eduState', 'eduSave', 'eduDelete', 'eduUploadStart', 'eduUploadChunk', 'eduImage'];
 export async function eduAdmin(b: Row, me: { id: string }): Promise<ApiResult> {
   const id = str(b.id), v: Row = b.values && typeof b.values === 'object' ? b.values : {};

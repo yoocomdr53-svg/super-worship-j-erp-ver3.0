@@ -165,8 +165,8 @@ function bar(){
 }
 
 /* ---------- 화면 ---------- */
-const SUBJECTS=[['tPraise','찬양사역'],['tTech','방송'],['tVideo','영상'],['tDance','찬양춤'],['tSuperbook','수퍼북아카데미']];
-const PHOTOS=[['Lead','첫 화면, 찬양사역, 갤러리'],['Church','영상, 갤러리'],['Mic','찬양사역, 갤러리'],['Mix','방송'],['Desk','첫 화면, 갤러리'],['Dance','찬양춤, 갤러리'],['Stage','첫 화면, 갤러리'],['Hands','사진 띠, 회원가입, 갤러리'],['Bible','수퍼북아카데미, 갤러리'],['Amber','마지막 화면, 로그인, 갤러리']];
+const SUBJECTS=[['tPraise','찬양사역'],['tTech','방송'],['tVideo','영상'],['tDance','찬양춤'],['tSuperbook','수퍼북아카데미'],['tGuitar','기타 강의']];
+const PHOTOS=[['Lead','첫 화면, 찬양사역, 갤러리'],['Church','영상, 갤러리'],['Mic','찬양사역, 갤러리'],['Mix','방송'],['Desk','첫 화면, 갤러리'],['Dance','찬양춤, 갤러리'],['Stage','첫 화면, 갤러리'],['Hands','사진 띠, 회원가입, 갤러리'],['Bible','수퍼북아카데미, 갤러리'],['Amber','마지막 화면, 로그인, 갤러리'],['Guitar','기타 강의']];
 const TABS={
   words:['문구',()=>[
     el('h1',{},'문구'),el('p',{class:'lead'},'홈페이지에 보이는 글을 고칩니다. 칸을 비우고 저장하면 처음 문구로 돌아갑니다.'),
@@ -226,7 +226,7 @@ function board(kind,title,lead,rows){
 const KIND={
   material:{key:'materials',title:'자료실',one:'자료',lead:'수업 자료를 올립니다. 자료마다 누가 받을 수 있는지 정할 수 있습니다. 파일은 50MB까지, 더 큰 영상은 유튜브나 드라이브에 올리고 주소를 넣어 주세요.',
     blank:{subject:'공통',title:'',text:'',open:'회원',way:'file'},name:(x)=>x.title,meta:(x)=>[x.subject,x.name||x.link,x.size?(x.size/1048576).toFixed(1)+'MB':'',x.date],tag:(x)=>x.open==='숨김'?'숨김':x.open==='누구나'?'누구나 받기':'회원만 받기',
-    form:(v)=>[pickOne(v,'subject','과목',['찬양사역','방송','영상','찬양춤','수퍼북아카데미','공통']),text(v,'title','자료 제목',100),text(v,'text','설명',500,3),fileOr(v),pickOne(v,'open','받을 수 있는 사람',['누구나','회원','숨김'],{누구나:'누구나',회원:'로그인한 회원만',숨김:'숨기기'})]},
+    form:(v)=>[pickOne(v,'subject','과목',['찬양사역','방송','영상','찬양춤','수퍼북아카데미','기타 강의','공통']),text(v,'title','자료 제목',100),text(v,'text','설명',500,3),fileOr(v),pickOne(v,'open','받을 수 있는 사람',['누구나','회원','숨김'],{누구나:'누구나',회원:'로그인한 회원만',숨김:'숨기기'})]},
   photo:{key:'photos',title:'갤러리',one:'사진',lead:'갤러리에 사진을 올립니다. [홈페이지에 보이기]를 켠 사진만 나옵니다. 얼굴이 나온 사진은 본인(미성년자는 보호자)의 동의를 받은 것만 켜 주세요.',
     blank:{album:'',title:'',on:true},name:(x)=>x.title,meta:(x)=>[x.album,x.date],tag:(x)=>x.on?'홈페이지에 보임':'숨김',
     top:()=>part('기본 사진',null,'처음부터 있던 사진 9장입니다. 직접 올린 사진이 하나도 없으면 언제나 보입니다.',toggle('fStock','기본 사진도 함께 보이기')),

@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>수퍼 제이 워십 기타 강의</title>
+<meta name="claude:search" content="수퍼 제이 워십의 기타 입문 강의 홈페이지. 3D 기타 넥의 프렛 한 칸이 수업 한 단계이며, 스크롤하거나 연주로 보기를 누르면 1번 칸부터 8번 칸까지 카메라가 지판을 따라 걸어간다. 줄을 튕겨 소리를 듣고, G D Em C 코드표를 눌러 들어 보고, 수강 신청으로 이어진다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#34160d">
+<link rel="icon" href="/icon.svg">
+<meta name="description" content="기타 넥의 한 칸이 수업의 한 단계. 기타를 처음 잡는 분을 위한 수퍼 제이 워십 기타 강의.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,900&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+@font-face{font-family:Pretendard;font-weight:45 920;font-display:swap;src:url(/guitar/pretendard.woff2) format("woff2")}
+/* 바탕 = 로즈우드 지판 · 주인공 = 상아색 너트와 표시 · 포인트 = 로고의 노랑(지금 칸 하나) */
+:root{--wood:#34160d;--deep:#240e08;--bone:#f6e9d2;--key:#ffd84a;--soft:#d9bfa2;--num:Fraunces,Georgia,serif;--mono:"IBM Plex Mono",Pretendard,monospace}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--wood)}
+body{margin:0;color-scheme:dark;background:var(--wood);color:var(--bone);font:400 17px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ol,ul,figure{margin:0;padding:0}ol,ul{list-style:none}
+h1,h2{font-weight:900;letter-spacing:-.045em;line-height:1.02;text-wrap:balance}
+a{color:inherit}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--key);outline-offset:3px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:0 28px;border-radius:27px;background:var(--key);color:var(--deep);font-weight:800;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#ffe585}.btn.line{background:#34160dcc;color:var(--bone);box-shadow:inset 0 0 0 2px var(--bone)}.btn.line:hover{background:var(--bone);color:var(--deep)}
+.in{max-width:1240px;margin:auto;padding-inline:clamp(20px,4vw,52px)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:26px;padding:16px clamp(20px,4vw,52px);transition:background .2s}
+header.solid{background:var(--deep)}
+header .logo{font:900 23px/1 var(--num);text-decoration:none;margin-right:auto;white-space:nowrap}
+header nav{display:flex;gap:24px}header nav a,header summary{font-size:16px;font-weight:600;text-decoration:none;padding:10px 0;white-space:nowrap}
+header nav a:hover{color:var(--key)}header .btn{min-height:44px;padding:0 20px;font-size:16px}
+header details{display:none;position:relative}header summary{cursor:pointer;list-style:none;padding:10px 4px}header summary::-webkit-details-marker{display:none}
+header details nav{position:absolute;right:0;top:50px;flex-direction:column;gap:0;background:var(--bone);color:var(--deep);padding:10px 22px;border-radius:14px}
+header details nav a:hover{color:#8a3a1e}
+@media(max-width:900px){header>nav{display:none}header details{display:block}header{gap:14px}}
+</style>
+<header id="top">
+  <a class="logo" href="/">Super J Worship</a>
+  <nav aria-label="주 메뉴"></nav>
+  <details><summary>메뉴</summary><nav aria-label="모바일 메뉴"></nav></details>
+  <a class="btn" href="/#apply/guitar">수강 신청</a>
+</header>
+
+<style>
+#stage{position:relative;height:calc(100vh + 800vh);height:calc(100svh + 800vh)}
+.pin{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:radial-gradient(90% 80% at 62% 55%,#5a2716,var(--wood) 60%,var(--deep))}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+.pin::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(#1d0a05cc 0,#1d0a0500 130px),linear-gradient(100deg,#1d0a05e6 0,#1d0a0599 30%,#1d0a0500 56%)}
+.card{position:absolute;z-index:3;left:clamp(20px,4vw,52px);top:clamp(88px,13.5vh,132px);width:min(760px,88vw);pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-26px);transition:opacity .18s,transform .22s cubic-bezier(.5,0,.9,.4),visibility 0s .22s}
+.card.on{opacity:1;visibility:visible;transform:none;transition:opacity .08s}
+.card.on h1,.card.on h2{animation:slam .42s cubic-bezier(.2,.9,.25,1) both}
+.card.on p{animation:rise .4s .16s both}
+@keyframes slam{0%{transform:scale(1.22) translateY(-16px);opacity:0}55%{transform:scale(.985);opacity:1}100%{transform:none}}
+@keyframes rise{from{transform:translateY(14px);opacity:0}}
+.card h1,.card h2{font-size:clamp(54px,min(9.7vw,18vh),140px);transform-origin:0 60%}
+.card p{margin-top:clamp(12px,2.2vh,22px);font-size:clamp(17px,1.5vw,21px);line-height:1.55;max-width:19em;font-weight:500}
+.at{display:flex;align-items:center;gap:16px;margin-bottom:clamp(8px,1.6vh,16px)}
+.at b{font:900 clamp(38px,4vw,56px)/1 var(--num);color:var(--key)}
+.at i{flex:0 1 250px;height:6px;border-radius:3px;background:#f6e9d240;overflow:hidden}.at i::before{content:"";display:block;height:100%;width:calc(var(--n)*12.5%);background:var(--key);border-radius:3px}
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(18px,3.4vh,32px)}.card.on .acts{pointer-events:auto}
+#tags{position:absolute;inset:0;z-index:2;pointer-events:none}
+.tag{position:absolute;left:0;top:0;opacity:0;will-change:transform;transition:opacity .2s;font:600 15px/1.3 var(--mono);white-space:nowrap}
+.tag span{display:block;transform:translate(-50%,0);background:var(--bone);color:var(--deep);padding:6px 11px;border-radius:7px}
+.ov{position:absolute;left:0;top:0;opacity:0;font-weight:700;font-size:15px;line-height:1.3;white-space:nowrap}
+.ov::before{content:"";position:absolute;left:-1px;bottom:calc(100% - 20px);height:var(--h,0);width:2px;background:#f6e9d299}
+.ov span{display:block;padding-left:9px;transform:translateX(-18px);opacity:0;transition:transform .35s cubic-bezier(.2,.9,.25,1),opacity .2s}
+.ov.go span{transform:none;opacity:1}
+.dock{position:absolute;z-index:4;left:clamp(20px,4vw,52px);right:clamp(20px,4vw,52px);bottom:clamp(14px,3vh,28px);display:flex;align-items:center;gap:10px}
+.dock button{min-width:44px;height:44px;border-radius:22px;font-weight:700}
+.dock .ctl{background:#240e08d9;box-shadow:inset 0 0 0 2px #f6e9d2b0;padding:0 18px;white-space:nowrap}.dock .ctl:hover,.dock .ctl[aria-pressed=true]{background:var(--bone);color:var(--deep)}
+.frets{display:flex;margin-left:auto;background:#240e08b3;border-radius:22px}
+.frets button{font:900 19px/1 var(--num);color:var(--soft);padding:0}.frets button:hover{color:var(--bone)}.frets button[aria-current=true]{background:var(--key);color:var(--deep)}
+@media(max-width:700px){
+ .pin::before{background:linear-gradient(#1d0a05f7 0,#1d0a05eb 26%,#1d0a0500 48%)}
+ .card{top:82px}.card h1,.card h2{font-size:clamp(50px,15.5vw,92px)}
+ .dock{flex-wrap:wrap;gap:8px}.frets{order:-1;width:100%;margin:0}.frets button{flex:1;min-width:0}.ov{font-size:14px}.ov::before{display:none}.tag{font-size:13px}
+}
+</style>
+<main>
+<section id="stage" aria-label="3D 기타 커리큘럼">
+ <div class="pin">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div id="tags" aria-hidden="true"></div>
+  <div class="card on" data-s="0">
+    <h1>여덟 칸,<br>한 곡</h1>
+    <p>기타 넥의 한 칸이 수업의 한 단계입니다. 1번 칸에서 줄 이름을 익히고, 8번 칸에서 찬양 한 곡을 끝까지 칩니다. 기타를 처음 잡는 분을 위한 클래스입니다.</p>
+    <div class="acts"><button class="btn" data-play>연주로 보기</button><button class="btn line" data-to="1">1번 칸부터 보기</button></div>
+  </div>
+  <div id="steps" style="display:contents"></div>
+  <div class="card" data-s="9"><h2>완주</h2><p>여섯 줄이 한꺼번에 울립니다. 여덟 칸을 지나온 손가락으로 한 곡을 칩니다.</p></div>
+  <div class="card" data-s="10">
+    <h2>1번 칸에서<br>만나요</h2><p>기타 강의는 지금 신청받고 있습니다. 궁금한 점은 <span style="white-space:nowrap">010-8905-6235로</span> 편하게 물어보세요.</p>
+    <div class="acts"><a class="btn" href="/#apply/guitar">수강 신청</a><a class="btn line" href="#class">수업 안내 보기</a></div>
+  </div>
+  <div class="dock"><button class="ctl" id="play" aria-pressed="false">연주로 보기</button><button class="ctl" id="snd" aria-pressed="false">소리 켜기</button><div class="frets" role="group" aria-label="칸 바로가기"></div></div>
+ </div>
+</section>
+
+<style>
+#class{background:var(--wood);padding-block:clamp(108px,11vw,140px);position:relative}
+section h2{font-size:clamp(42px,7vw,96px)}.lead{margin-top:20px;max-width:34em;font-size:19px}
+.neck{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:clamp(36px,5vw,64px);border-left:12px solid var(--bone);row-gap:12px}
+.neck li{border-right:5px solid #b9aa98;background:var(--deep)}
+.neck button{display:flex;flex-direction:column;justify-content:flex-start;width:100%;height:100%;text-align:left;padding:24px 22px 30px}
+.neck b{display:block;font:900 64px/1 var(--num)}.neck h3{font-size:24px;line-height:1.25;margin:14px 0 8px;letter-spacing:-.02em}.neck p{color:var(--soft);font-size:16px;font-weight:400}
+.neck button:hover{background:var(--key);color:var(--deep)}.neck button:hover p{color:var(--deep)}
+@media(max-width:900px){.neck{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.neck button{padding:18px 14px 22px}.neck b{font-size:48px}.neck h3{font-size:20px}}
+</style>
+<section id="class"><div class="in">
+ <h2>한 칸씩 걷는 수업</h2><p class="lead">왼손으로 누르고, 오른손으로 울리고, 마지막에 둘을 합칩니다. 칸을 누르면 그 자리로 돌아가 다시 볼 수 있습니다.</p>
+ <ol class="neck"></ol>
+</div></section>
+
+<style>
+#chords{background:var(--bone);color:var(--deep);padding-block:clamp(108px,11vw,140px)}
+.boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(14px,3vw,44px);margin-top:clamp(36px,5vw,60px)}
+.boxes button{display:block;width:100%;padding:0;text-align:left;border-radius:10px}
+.boxes strong{display:block;font:900 clamp(44px,6vw,84px)/1 var(--num);margin-bottom:10px}
+.boxes svg{display:block;width:100%;height:auto;overflow:visible}.boxes line{stroke:var(--deep)}.boxes circle{fill:var(--deep)}.boxes text{font:600 15px var(--mono);text-anchor:middle;fill:var(--deep)}.boxes .f{fill:var(--bone);font-weight:600}
+.boxes button:hover circle,.boxes .hit circle{fill:var(--key)}.boxes button:hover .f,.boxes .hit .f{fill:var(--deep)}
+#chords .btn{background:var(--deep);color:var(--bone);margin-top:clamp(28px,4vw,44px)}#chords .btn:hover{background:#5a2716}
+#chords :focus-visible{outline-color:var(--deep)}
+@media(max-width:700px){.boxes{grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 26px}}
+</style>
+<section id="chords"><div class="in">
+ <h2>네 코드로 한 곡</h2><p class="lead">8번 칸에서 쓰는 코드입니다. 눌러서 소리를 들어 보세요. 동그라미 안의 숫자는 왼손 손가락 번호이고(검지가 1번), ×는 치지 않는 줄, ○는 누르지 않고 치는 줄입니다.</p>
+ <div class="boxes"></div>
+ <button class="btn" id="prog">G, D, Em, C 이어서 듣기</button>
+</div></section>
+
+<style>
+#apply{background:var(--key);color:var(--deep);padding-block:clamp(108px,10vw,130px)}
+#apply .two{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(36px,6vw,90px);align-items:end}
+#apply .btn{background:var(--deep);color:var(--bone);margin-top:32px}#apply .btn:hover{background:#5a2716}#apply :focus-visible{outline-color:var(--deep)}
+#apply ol li{display:grid;grid-template-columns:58px 1fr;align-items:baseline;padding:16px 0;border-top:3px solid var(--deep)}
+#apply ol b{font:900 34px/1 var(--num)}#apply ol strong{font-size:21px;font-weight:800}#apply ol span{display:block;font-size:16px}
+footer{background:var(--deep);padding-block:56px 40px}footer .in{display:flex;flex-wrap:wrap;gap:24px 48px;align-items:center}
+footer .logo{font:900 30px/1 var(--num);margin-right:auto}footer nav{display:flex;flex-wrap:wrap;gap:6px 24px}footer nav a{text-decoration:none;padding:10px 0}footer nav a:hover{color:var(--key)}
+@media(max-width:800px){#apply .two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="apply"><div class="in two">
+ <div><h2>신청서는 네&nbsp;장이면 끝납니다</h2>
+ <p class="lead">수강료는 과정에 따라 100,000원부터 200,000원까지입니다. 기타 반의 시간과 수강료는 <a href="tel:01089056235"><b>010-8905-6235</b></a>로 먼저 확인해 주세요.</p>
+ <a class="btn" href="/#apply/guitar">수강 신청서 쓰기</a></div>
+ <ol><li><b>1</b><div><strong>코스 선택</strong><span>수강 명칭, 과목, 신청 구분</span></div></li><li><b>2</b><div><strong>수강생 정보</strong><span>성명, 생년월일, 연락처</span></div></li><li><b>3</b><div><strong>교회 및 지역</strong><span>주소, 교단, 출석 교회</span></div></li><li><b>4</b><div><strong>원서 확인</strong><span>내용 확인, 개인정보 동의, 접수</span></div></li></ol>
+</div></section>
+</main>
+<footer><div class="in"><a class="logo" href="/" style="text-decoration:none">Super J Worship</a><nav aria-label="바로가기"></nav></div></footer>
+
+<script type="importmap">{"imports":{"three":"/guitar/three.module.min.js"}}</script>
+<script>
+/* ===== 내용: 글과 표시 위치는 여기서만 고치면 됩니다 =====
+   marks: k 종류(dot 손가락, tile 글자판, arrow 화살표, bar 바레) · s 줄(6 굵은 줄~1 가는 줄) · f 프렛 · c 글자 · b 떨어지는 박
+   play : [박, [줄,프렛] 목록, 줄 사이 간격(초)] */
+const HOME='/';
+const G=[[6,3],[5,2],[4,0],[3,0],[2,0],[1,3]],D=[[4,0],[3,2],[2,3],[1,2]],Em=[[6,0],[5,2],[4,2],[3,0],[2,0],[1,0]],C=[[5,3],[4,2],[3,0],[2,1],[1,0]];
+const STEPS=[
+ {t:'줄 여섯',d:'가장 굵은 줄이 6번, 가장 가는 줄이 1번입니다. 여섯 줄의 이름부터 익힙니다.',g:'여섯 줄의 이름을 말하고 하나씩 울립니다.',tag:'E A D G B E',
+  marks:['E','A','D','G','B','E'].map((c,i)=>({k:'tile',s:6-i,f:1,c,b:i*.5,o:(i-2.5)*.19})),play:[0,1,2,3,4,5].map(i=>[i*.5,[[6-i,0]],0])},
+ {t:'첫 코드',d:'2번 칸에 두 손가락만 올리면 Em입니다. 처음으로 여섯 줄을 한 번에 울립니다.',g:'두 손가락으로 Em을 잡고 여섯 줄을 울립니다.',tag:'Em',
+  marks:[{k:'dot',s:5,f:2,c:'1',b:0},{k:'dot',s:4,f:2,c:'2',b:1}],play:[[0,[[5,2]],0],[1,[[4,2]],0],[2,Em,.045]]},
+ {t:'코드 바꾸기',d:'1번 손가락은 그대로 두고 2번만 옮깁니다. 남는 손가락이 길잡이가 됩니다.',g:'Em과 G를 박자 안에서 오갑니다.',tag:'Em → G',keep:[1,0],
+  marks:[{k:'dot',s:6,f:3,c:'2',b:1,from:[4,2]},{k:'dot',s:1,f:3,c:'3',b:2}],play:[[0,Em,.045],[1,[[6,3]],0],[2,[[1,3]],0],[3,G,.045]]},
+ {t:'스트로크',d:'다운, 다운, 다운업. 굵은 줄에서 가는 줄로 내려갔다가 돌아옵니다.',g:'네 박을 멈추지 않고 오른손으로 이어 갑니다.',tag:'↓  ↓  ↓ ↑',
+  marks:[0,1,2,2.5].map((b,i)=>({k:'arrow',f:4,b,i,up:i==3})),play:[[0,G,.03],[1,G,.03],[2,G,.03],[2.5,[...G].reverse().slice(0,4),.025]]},
+ {t:'5프렛 조율',d:'5번 칸을 누른 소리가 바로 아래 줄의 소리와 같으면 맞습니다. 3번 줄만 4번 칸을 누릅니다.',g:'기계 없이 귀로 줄을 맞춥니다.',tag:'5 5 5 4 5',
+  marks:[[6,5,'A'],[5,5,'D'],[4,5,'G'],[3,4,'B'],[2,5,'E']].map(([s,f,c],i)=>({k:'dot',s,f,c,b:i*.5})),play:[[6,5],[5,5],[4,5],[3,4],[2,5]].map((n,i)=>[i*.5,[n,[n[0]-1,0]],.16])},
+ {t:'아르페지오',d:'엄지(P)는 굵은 줄, 검지(i)·중지(m)·약지(a)는 3·2·1번 줄을 차례로 뜯습니다.',g:'코드를 한 음씩 풀어 조용한 반주를 만듭니다.',tag:'P  i  m  a',
+  marks:[[6,'P'],[3,'i'],[2,'m'],[1,'a']].map(([s,c],i)=>({k:'tile',s,f:6,c,b:i*.5,o:(i-1.5)*.25})),play:[[0,[[6,3]],0],[.5,[[3,0]],0],[1,[[2,0]],0],[1.5,[[1,3]],0],[2,[[2,0]],0],[2.5,[[3,0]],0]]},
+ {t:'바레 코드',d:'검지 하나로 여섯 줄을 모두 누릅니다. 모양은 그대로, 칸만 옮기면 다른 코드가 됩니다.',g:'검지로 한 칸을 통째로 누르고 소리를 냅니다.',tag:'Bm7',
+  marks:[{k:'bar',f:7,b:0},{k:'dot',s:5,f:9,c:'3',b:1}],play:[[0,[6,5,4,3,2,1].map(s=>[s,7]),.02],[1,[[5,9]],0],[2,[[6,7],[5,9],[4,7],[3,7],[2,7],[1,7]],.045]]},
+ {t:'한 곡 끝까지',d:'G, D, Em, C. 네 코드를 이어서 찬양 한 곡을 처음부터 끝까지 칩니다.',g:'노래에 맞춰 한 곡을 멈추지 않고 칩니다.',tag:'G  D  Em  C',
+  marks:['G','D','Em','C'].map((c,i)=>({k:'tile',z:.66-i*.44,f:8,c,b:i,o:(i-1.5)*.16,w:.42})),play:[[0,G,.04],[1,D,.04],[2,Em,.04],[3,C,.04],[4,G,.04],[5,D,.04],[6,Em,.04],[7,C,.04]]}
+];
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const links=[['교육영역','edu'],['공지사항','notice'],['일정','schedule'],['자료실','materials'],['갤러리','gallery'],['로그인','login']];
+$$('header nav').forEach(n=>n.innerHTML=links.map(l=>`<a href="${HOME}#${l[1]}">${l[0]}</a>`).join(''));
+$('footer nav').innerHTML=[...links.slice(0,5),['회원가입','join'],['개인정보처리방침','privacy']].map(l=>`<a href="${HOME}#${l[1]}">${l[0]}</a>`).join('');
+$('#steps').innerHTML=STEPS.map((s,i)=>`<div class="card" data-s="${i+1}"><div class="at" style="--n:${i+1}"><b>${i+1}</b><i></i></div><h2>${s.t}</h2><p>${s.d}</p></div>`).join('');
+$('.neck').innerHTML=STEPS.map((s,i)=>`<li><button data-to="${i+1}"><b>${i+1}</b><h3>${s.t}</h3><p>${s.g}</p></button></li>`).join('');
+$('.frets').innerHTML=STEPS.map((s,i)=>`<button data-to="${i+1}" aria-label="${i+1}번 칸 ${s.t}">${i+1}</button>`).join('');
+$('#tags').innerHTML=STEPS.map(s=>`<div class="tag"><span>${s.tag}</span></div>`).join('')+STEPS.map(s=>`<div class="ov"><span>${s.t}</span></div>`).join('');
+
+/* ===== 소리: 줄 하나를 튕기는 합성음 ===== */
+const OPEN={6:82.41,5:110,4:146.83,3:196,2:246.94,1:329.63};
+const snd={on:false,ctx:null,cache:{},
+ wake(){if(!this.ctx){try{this.ctx=new (window.AudioContext||window.webkitAudioContext)();const c=this.ctx.createDynamicsCompressor();this.out=this.ctx.createGain();this.out.gain.value=.55;this.out.connect(c);c.connect(this.ctx.destination)}catch(e){return}}this.ctx.resume?.()},
+ buf(f){const k=f.toFixed(1);if(this.cache[k])return this.cache[k];const sr=this.ctx.sampleRate,n=sr*3,p=sr/f-.5,N=Math.floor(p),b=this.ctx.createBuffer(1,n,sr),d=b.getChannelData(0);let l=0;
+  for(let i=0;i<=N;i++){l+=(Math.random()*2-1-l)*.45;d[i]=l}
+  const fr=p-N,dec=Math.pow(.001,1/(f*3.2));for(let i=N+2;i<n;i++){const a=d[i-N]*(1-fr)+d[i-N-1]*fr,c=d[i-N-1]*(1-fr)+d[i-N-2||0]*fr;d[i]=dec*(.5*a+.5*c)}
+  for(let i=0;i<2000;i++)d[n-1-i]*=i/2000;return this.cache[k]=b},
+ pluck(s,f,delay=0,force){if(!(this.on||force)||!this.ctx)return;const o=this.ctx.createBufferSource(),g=this.ctx.createGain();o.buffer=this.buf(OPEN[s]*2**(f/12));g.gain.value=.5;o.connect(g);g.connect(this.out);o.start(this.ctx.currentTime+delay)},
+ strum(ns,gap,delay=0,force){ns.forEach((n,i)=>this.pluck(n[0],n[1],delay+i*gap,force))}};
+
+/* ===== 코드표 ===== */
+const CH=[['G',G,{6:2,5:1,1:3}],['D',D,{3:1,2:3,1:2}],['Em',Em,{5:1,4:2}],['C',C,{5:3,4:2,2:1}]];
+$('.boxes').innerHTML=CH.map(([n,v,fi],i)=>{const X=s=>20+(6-s)*32,on=Object.fromEntries(v);let g='';
+ for(let s=1;s<=6;s++){g+=`<line x1="${X(s)}" x2="${X(s)}" y1="30" y2="180" stroke-width="${1+s*.35}"/>`;if(on[s]===undefined)g+=`<text x="${X(s)}" y="18">×</text>`;else if(!on[s])g+=`<text x="${X(s)}" y="18">○</text>`}
+ for(let f=0;f<4;f++)g+=`<line x1="18" x2="182" y1="${30+f*50}" y2="${30+f*50}" stroke-width="${f?2:8}"/>`;
+ for(const s in fi)g+=`<circle cx="${X(s)}" cy="${30+on[s]*50-25}" r="14"/><text class="f" x="${X(s)}" y="${30+on[s]*50-20}">${fi[s]}</text>`;
+ return `<button data-c="${i}" aria-label="${n} 코드 듣기"><strong>${n}</strong><svg viewBox="0 0 200 184" aria-hidden="true">${g}</svg></button>`}).join('');
+const hit=i=>{const b=$$('.boxes button')[i];b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),750)};
+$('.boxes').onclick=e=>{const b=e.target.closest('button');if(!b)return;snd.wake();snd.strum(CH[b.dataset.c][1],.045,.02,1);hit(b.dataset.c)};
+$('#prog').onclick=()=>{snd.wake();CH.forEach((c,i)=>{snd.strum(c[1],.045,i*1+.02,1);setTimeout(hit,i*1000,i)})};
+</script>
+<script type="module">
+import * as T from 'three';
+const GL={"0":[0.729,"M 0.367 0.72 Q 0.473 0.72 0.547 0.677 Q 0.621 0.634 0.66 0.551 Q 0.699 0.468 0.699 0.348 Q 0.699 0.236 0.657 0.153 Q 0.615 0.07 0.539 0.025 Q 0.464 -0.019 0.361 -0.019 Q 0.256 -0.019 0.181 0.024 Q 0.107 0.067 0.069 0.149 Q 0.03 0.232 0.03 0.351 Q 0.03 0.464 0.072 0.547 Q 0.114 0.629 0.189 0.674 Q 0.265 0.72 0.367 0.72 M 0.463 0.325 Q 0.463 0.448 0.452 0.522 Q 0.441 0.596 0.418 0.628 Q 0.395 0.661 0.36 0.661 Q 0.328 0.661 0.307 0.633 Q 0.286 0.605 0.276 0.542 Q 0.266 0.479 0.266 0.376 Q 0.266 0.252 0.277 0.178 Q 0.288 0.104 0.311 0.072 Q 0.334 0.039 0.368 0.039 Q 0.401 0.039 0.421 0.067 Q 0.443 0.096 0.453 0.158 Q 0.463 0.221 0.463 0.325"],"1":[0.509,"M 0.085 0.585 L 0.116 0.585 Q 0.134 0.585 0.141 0.576 Q 0.148 0.568 0.148 0.542 L 0.148 0.124 Q 0.148 0.104 0.141 0.094 Q 0.133 0.084 0.118 0.08 L 0.069 0.069 Q 0.036 0.061 0.036 0.034 Q 0.036 0.018 0.046 0.009 Q 0.057 0.0 0.079 0.0 L 0.443 0.0 Q 0.462 0.0 0.471 0.009 Q 0.48 0.018 0.48 0.034 Q 0.48 0.061 0.453 0.069 L 0.408 0.08 Q 0.395 0.084 0.388 0.094 Q 0.38 0.104 0.38 0.124 L 0.38 0.676 Q 0.38 0.716 0.341 0.716 Q 0.329 0.716 0.318 0.713 Q 0.306 0.71 0.293 0.703 Q 0.252 0.683 0.218 0.672 Q 0.183 0.662 0.133 0.662 L 0.088 0.662 Q 0.067 0.662 0.055 0.651 Q 0.043 0.64 0.043 0.624 Q 0.043 0.607 0.053 0.596 Q 0.063 0.585 0.085 0.585"],"2":[0.665,"M 0.13 0.17 L 0.097 0.195 L 0.189 0.242 Q 0.243 0.27 0.281 0.306 Q 0.319 0.343 0.339 0.392 Q 0.358 0.441 0.358 0.506 Q 0.358 0.567 0.352 0.603 Q 0.345 0.638 0.332 0.654 Q 0.32 0.67 0.301 0.67 Q 0.276 0.67 0.266 0.647 Q 0.256 0.625 0.256 0.584 L 0.256 0.514 Q 0.256 0.468 0.227 0.44 Q 0.199 0.412 0.149 0.412 Q 0.102 0.412 0.073 0.442 Q 0.045 0.471 0.045 0.524 Q 0.045 0.576 0.075 0.62 Q 0.104 0.664 0.167 0.692 Q 0.229 0.72 0.326 0.72 Q 0.42 0.72 0.481 0.693 Q 0.542 0.667 0.571 0.621 Q 0.601 0.574 0.601 0.514 Q 0.601 0.461 0.571 0.416 Q 0.54 0.371 0.477 0.33 Q 0.414 0.288 0.315 0.247 M 0.029 0.089 Q 0.029 0.149 0.076 0.184 Q 0.122 0.22 0.21 0.22 Q 0.249 0.22 0.284 0.215 Q 0.32 0.21 0.353 0.204 Q 0.386 0.198 0.421 0.193 Q 0.456 0.189 0.494 0.189 Q 0.528 0.189 0.549 0.201 Q 0.57 0.214 0.587 0.242 Q 0.595 0.255 0.604 0.26 Q 0.613 0.265 0.624 0.264 Q 0.636 0.263 0.642 0.252 Q 0.649 0.24 0.647 0.216 Q 0.641 0.131 0.618 0.079 Q 0.594 0.028 0.555 0.004 Q 0.516 -0.019 0.464 -0.019 Q 0.422 -0.019 0.391 -0.008 Q 0.359 0.004 0.337 0.031 Q 0.315 0.059 0.298 0.105 Q 0.29 0.13 0.284 0.138 Q 0.277 0.145 0.267 0.145 Q 0.255 0.145 0.246 0.134 Q 0.238 0.122 0.236 0.097 Q 0.233 0.053 0.218 0.028 Q 0.203 0.003 0.179 -0.009 Q 0.155 -0.019 0.122 -0.019 Q 0.082 -0.019 0.056 0.01 Q 0.029 0.04 0.029 0.089"],"3":[0.617,"M 0.292 0.363 L 0.276 0.38 Q 0.286 0.383 0.297 0.384 Q 0.308 0.386 0.322 0.387 Q 0.335 0.389 0.348 0.389 Q 0.42 0.389 0.475 0.367 Q 0.529 0.345 0.559 0.304 Q 0.59 0.264 0.59 0.207 Q 0.59 0.138 0.554 0.087 Q 0.519 0.036 0.454 0.008 Q 0.389 -0.019 0.298 -0.019 Q 0.211 -0.019 0.153 0.002 Q 0.096 0.022 0.067 0.059 Q 0.038 0.097 0.038 0.143 Q 0.038 0.192 0.07 0.222 Q 0.101 0.253 0.147 0.253 Q 0.197 0.253 0.222 0.227 Q 0.247 0.201 0.247 0.158 L 0.247 0.103 Q 0.247 0.074 0.261 0.053 Q 0.274 0.033 0.297 0.033 Q 0.321 0.033 0.338 0.047 Q 0.354 0.061 0.363 0.092 Q 0.372 0.124 0.372 0.175 Q 0.372 0.252 0.348 0.285 Q 0.324 0.318 0.282 0.318 L 0.247 0.318 Q 0.227 0.318 0.217 0.327 Q 0.207 0.336 0.207 0.352 Q 0.207 0.365 0.213 0.375 Q 0.218 0.385 0.233 0.398 L 0.455 0.59 L 0.46 0.529 L 0.195 0.529 Q 0.174 0.529 0.163 0.522 Q 0.151 0.515 0.147 0.499 L 0.137 0.459 Q 0.134 0.445 0.124 0.436 Q 0.115 0.427 0.097 0.427 Q 0.079 0.427 0.068 0.437 Q 0.057 0.447 0.059 0.466 L 0.076 0.654 Q 0.079 0.675 0.094 0.688 Q 0.109 0.7 0.135 0.7 L 0.542 0.7 Q 0.572 0.7 0.585 0.693 Q 0.598 0.685 0.598 0.669 Q 0.598 0.658 0.59 0.645 Q 0.582 0.631 0.555 0.607"],"4":[0.697,"M 0.327 0.303 Q 0.327 0.317 0.331 0.327 Q 0.336 0.337 0.344 0.345 L 0.484 0.469 Q 0.497 0.481 0.506 0.485 Q 0.514 0.488 0.522 0.488 Q 0.534 0.488 0.54 0.482 Q 0.547 0.475 0.547 0.461 L 0.548 0.115 Q 0.548 0.099 0.554 0.091 Q 0.561 0.084 0.573 0.08 L 0.607 0.068 Q 0.623 0.062 0.63 0.054 Q 0.638 0.046 0.638 0.034 Q 0.638 0.018 0.628 0.009 Q 0.619 0.0 0.597 0.0 L 0.27 0.0 Q 0.228 0.0 0.228 0.033 Q 0.228 0.059 0.259 0.068 L 0.303 0.08 Q 0.315 0.084 0.321 0.091 Q 0.327 0.098 0.327 0.114 M 0.201 0.403 Q 0.227 0.425 0.24 0.446 Q 0.253 0.467 0.253 0.487 Q 0.253 0.504 0.246 0.52 Q 0.24 0.535 0.232 0.551 Q 0.224 0.567 0.217 0.585 Q 0.211 0.604 0.211 0.627 Q 0.211 0.659 0.227 0.684 Q 0.242 0.709 0.274 0.723 Q 0.306 0.737 0.354 0.737 Q 0.41 0.737 0.445 0.71 Q 0.479 0.682 0.479 0.631 Q 0.479 0.611 0.472 0.589 Q 0.466 0.567 0.443 0.537 Q 0.421 0.508 0.376 0.468 L 0.087 0.208 L 0.074 0.239 L 0.614 0.239 Q 0.632 0.239 0.643 0.232 Q 0.654 0.225 0.654 0.209 Q 0.654 0.174 0.613 0.174 L 0.057 0.174 Q 0.037 0.174 0.026 0.185 Q 0.015 0.196 0.015 0.213 Q 0.015 0.223 0.021 0.234 Q 0.028 0.245 0.044 0.261"],"5":[0.632,"M 0.04 0.141 Q 0.04 0.19 0.071 0.221 Q 0.103 0.253 0.15 0.253 Q 0.199 0.253 0.224 0.226 Q 0.249 0.199 0.249 0.157 L 0.249 0.086 Q 0.249 0.063 0.262 0.046 Q 0.276 0.029 0.301 0.029 Q 0.332 0.029 0.352 0.066 Q 0.372 0.102 0.372 0.183 Q 0.372 0.273 0.342 0.312 Q 0.311 0.352 0.262 0.352 Q 0.246 0.352 0.232 0.348 Q 0.217 0.344 0.203 0.336 Q 0.188 0.327 0.171 0.314 Q 0.155 0.301 0.145 0.297 Q 0.134 0.292 0.121 0.292 Q 0.107 0.292 0.096 0.3 Q 0.085 0.308 0.085 0.326 L 0.085 0.659 Q 0.085 0.683 0.099 0.697 Q 0.113 0.711 0.142 0.711 Q 0.153 0.711 0.167 0.709 Q 0.18 0.707 0.201 0.701 Q 0.227 0.694 0.259 0.688 Q 0.29 0.682 0.325 0.679 Q 0.359 0.676 0.393 0.676 Q 0.451 0.676 0.483 0.685 Q 0.516 0.694 0.534 0.707 Q 0.552 0.72 0.563 0.722 Q 0.574 0.724 0.581 0.721 Q 0.588 0.719 0.592 0.71 Q 0.597 0.702 0.594 0.685 Q 0.585 0.614 0.556 0.571 Q 0.526 0.527 0.475 0.509 Q 0.423 0.49 0.347 0.49 Q 0.305 0.49 0.261 0.495 Q 0.217 0.5 0.178 0.51 Q 0.139 0.519 0.111 0.531 L 0.16 0.592 L 0.16 0.343 L 0.131 0.351 Q 0.16 0.378 0.188 0.394 Q 0.217 0.409 0.251 0.416 Q 0.284 0.423 0.33 0.423 Q 0.408 0.423 0.467 0.398 Q 0.525 0.372 0.558 0.324 Q 0.591 0.277 0.591 0.211 Q 0.591 0.137 0.554 0.086 Q 0.516 0.034 0.449 0.007 Q 0.382 -0.019 0.291 -0.019 Q 0.207 -0.019 0.151 0.002 Q 0.096 0.022 0.068 0.059 Q 0.04 0.095 0.04 0.141"],"6":[0.672,"M 0.383 0.72 Q 0.461 0.72 0.514 0.698 Q 0.568 0.676 0.596 0.641 Q 0.624 0.606 0.624 0.565 Q 0.624 0.514 0.593 0.487 Q 0.563 0.459 0.512 0.459 Q 0.461 0.459 0.432 0.485 Q 0.404 0.511 0.404 0.559 L 0.404 0.609 Q 0.404 0.635 0.393 0.648 Q 0.381 0.661 0.357 0.661 Q 0.337 0.661 0.318 0.643 Q 0.3 0.625 0.287 0.585 Q 0.274 0.544 0.266 0.477 Q 0.259 0.41 0.259 0.313 Q 0.259 0.204 0.271 0.144 Q 0.282 0.084 0.301 0.061 Q 0.32 0.037 0.343 0.037 Q 0.38 0.037 0.401 0.075 Q 0.422 0.113 0.422 0.195 Q 0.422 0.27 0.396 0.307 Q 0.37 0.345 0.329 0.345 Q 0.307 0.345 0.288 0.336 Q 0.268 0.327 0.254 0.309 Q 0.24 0.291 0.235 0.268 L 0.2 0.285 Q 0.203 0.322 0.232 0.354 Q 0.262 0.387 0.309 0.407 Q 0.357 0.427 0.417 0.427 Q 0.486 0.427 0.537 0.403 Q 0.588 0.38 0.615 0.334 Q 0.642 0.288 0.642 0.221 Q 0.642 0.149 0.606 0.095 Q 0.57 0.041 0.503 0.011 Q 0.437 -0.019 0.345 -0.019 Q 0.244 -0.019 0.174 0.023 Q 0.103 0.066 0.067 0.144 Q 0.03 0.222 0.03 0.327 Q 0.03 0.45 0.072 0.537 Q 0.115 0.625 0.194 0.672 Q 0.273 0.72 0.383 0.72"],"7":[0.572,"M 0.414 0.526 L 0.452 0.508 L 0.172 0.508 Q 0.151 0.508 0.142 0.502 Q 0.133 0.495 0.129 0.477 L 0.115 0.425 Q 0.112 0.41 0.102 0.402 Q 0.091 0.393 0.074 0.393 Q 0.054 0.393 0.044 0.403 Q 0.035 0.413 0.035 0.432 L 0.05 0.655 Q 0.051 0.675 0.064 0.688 Q 0.077 0.7 0.1 0.7 L 0.528 0.7 Q 0.557 0.7 0.573 0.687 Q 0.588 0.674 0.588 0.654 Q 0.588 0.642 0.579 0.628 Q 0.571 0.614 0.549 0.589 L 0.451 0.474 Q 0.412 0.429 0.389 0.4 Q 0.365 0.37 0.354 0.351 Q 0.343 0.332 0.34 0.319 Q 0.337 0.305 0.337 0.292 Q 0.337 0.264 0.348 0.244 Q 0.36 0.225 0.376 0.206 Q 0.392 0.187 0.404 0.163 Q 0.416 0.139 0.416 0.103 Q 0.416 0.054 0.38 0.017 Q 0.344 -0.02 0.274 -0.02 Q 0.206 -0.02 0.165 0.017 Q 0.123 0.054 0.123 0.121 Q 0.123 0.157 0.137 0.192 Q 0.15 0.228 0.184 0.273 Q 0.219 0.319 0.281 0.385"],"8":[0.69,"M 0.321 -0.019 Q 0.222 -0.019 0.161 0.004 Q 0.1 0.026 0.072 0.067 Q 0.044 0.106 0.044 0.157 Q 0.044 0.197 0.069 0.229 Q 0.095 0.261 0.149 0.281 Q 0.204 0.3 0.291 0.305 L 0.291 0.294 Q 0.277 0.275 0.272 0.24 Q 0.268 0.205 0.268 0.172 Q 0.268 0.105 0.287 0.067 Q 0.306 0.028 0.347 0.028 Q 0.385 0.028 0.402 0.054 Q 0.418 0.081 0.418 0.126 Q 0.418 0.16 0.406 0.189 Q 0.393 0.217 0.361 0.24 Q 0.329 0.263 0.271 0.278 Q 0.152 0.309 0.1 0.364 Q 0.048 0.419 0.048 0.486 Q 0.048 0.546 0.082 0.6 Q 0.116 0.653 0.187 0.686 Q 0.259 0.72 0.371 0.72 Q 0.457 0.72 0.519 0.695 Q 0.582 0.67 0.616 0.626 Q 0.649 0.582 0.649 0.525 Q 0.649 0.482 0.624 0.445 Q 0.599 0.407 0.542 0.382 Q 0.485 0.357 0.391 0.354 L 0.376 0.367 Q 0.392 0.384 0.405 0.408 Q 0.417 0.432 0.424 0.462 Q 0.431 0.491 0.431 0.524 Q 0.431 0.572 0.421 0.604 Q 0.411 0.636 0.392 0.653 Q 0.372 0.669 0.342 0.669 Q 0.317 0.669 0.3 0.657 Q 0.283 0.644 0.276 0.622 Q 0.268 0.6 0.268 0.571 Q 0.268 0.524 0.283 0.49 Q 0.299 0.456 0.337 0.43 Q 0.374 0.405 0.438 0.386 Q 0.547 0.353 0.6 0.304 Q 0.653 0.254 0.653 0.19 Q 0.653 0.13 0.615 0.082 Q 0.576 0.035 0.502 0.008 Q 0.428 -0.019 0.321 -0.019"],"9":[0.672,"M 0.289 -0.019 Q 0.212 -0.019 0.158 0.002 Q 0.104 0.024 0.077 0.059 Q 0.049 0.095 0.049 0.135 Q 0.049 0.185 0.08 0.213 Q 0.11 0.241 0.161 0.241 Q 0.212 0.241 0.24 0.215 Q 0.269 0.189 0.269 0.141 L 0.269 0.091 Q 0.269 0.065 0.28 0.052 Q 0.292 0.038 0.315 0.038 Q 0.344 0.038 0.366 0.071 Q 0.388 0.104 0.401 0.18 Q 0.414 0.257 0.414 0.387 Q 0.414 0.496 0.403 0.556 Q 0.391 0.616 0.372 0.639 Q 0.353 0.662 0.331 0.662 Q 0.293 0.662 0.272 0.625 Q 0.25 0.589 0.25 0.508 Q 0.25 0.436 0.276 0.399 Q 0.302 0.362 0.344 0.362 Q 0.365 0.362 0.385 0.371 Q 0.405 0.38 0.419 0.395 Q 0.433 0.411 0.438 0.432 L 0.473 0.422 Q 0.469 0.386 0.44 0.353 Q 0.411 0.321 0.363 0.301 Q 0.315 0.281 0.256 0.281 Q 0.186 0.281 0.135 0.304 Q 0.085 0.327 0.057 0.372 Q 0.03 0.417 0.03 0.482 Q 0.03 0.552 0.066 0.606 Q 0.102 0.659 0.169 0.69 Q 0.236 0.72 0.327 0.72 Q 0.428 0.72 0.499 0.677 Q 0.57 0.634 0.606 0.556 Q 0.643 0.478 0.643 0.373 Q 0.643 0.251 0.601 0.163 Q 0.558 0.074 0.479 0.028 Q 0.4 -0.019 0.289 -0.019"],"A":[0.785,"M 0.177 0.297 L 0.468 0.297 L 0.469 0.225 L 0.176 0.225 M 0.257 0.033 Q 0.257 0.018 0.247 0.009 Q 0.237 0.0 0.215 0.0 L 0.055 0.0 Q 0.034 0.0 0.024 0.009 Q 0.013 0.018 0.013 0.033 Q 0.013 0.044 0.018 0.051 Q 0.024 0.059 0.035 0.067 L 0.046 0.073 Q 0.062 0.083 0.072 0.098 Q 0.082 0.113 0.092 0.149 L 0.221 0.565 Q 0.23 0.595 0.228 0.608 Q 0.225 0.622 0.207 0.63 Q 0.193 0.637 0.187 0.646 Q 0.181 0.654 0.181 0.667 Q 0.181 0.682 0.192 0.691 Q 0.203 0.7 0.224 0.7 L 0.544 0.7 Q 0.566 0.7 0.576 0.691 Q 0.586 0.682 0.586 0.667 Q 0.586 0.653 0.58 0.645 Q 0.574 0.636 0.562 0.631 Q 0.549 0.625 0.547 0.615 Q 0.545 0.605 0.552 0.583 L 0.691 0.142 Q 0.702 0.11 0.71 0.094 Q 0.719 0.079 0.732 0.072 Q 0.75 0.063 0.755 0.055 Q 0.761 0.046 0.761 0.033 Q 0.761 0.018 0.751 0.009 Q 0.741 0.0 0.719 0.0 L 0.455 0.0 Q 0.432 0.0 0.422 0.009 Q 0.412 0.018 0.412 0.033 Q 0.412 0.045 0.419 0.053 Q 0.425 0.06 0.438 0.067 L 0.454 0.074 Q 0.467 0.08 0.465 0.09 Q 0.464 0.1 0.457 0.123 L 0.308 0.613 L 0.33 0.628 L 0.185 0.162 Q 0.177 0.137 0.177 0.121 Q 0.177 0.105 0.187 0.094 Q 0.197 0.084 0.218 0.072 L 0.232 0.066 Q 0.243 0.059 0.25 0.052 Q 0.257 0.045 0.257 0.033"],"B":[0.772,"M 0.755 0.168 Q 0.755 0.092 0.69 0.046 Q 0.625 0.0 0.49 0.0 L 0.086 0.0 Q 0.065 0.0 0.054 0.009 Q 0.044 0.018 0.044 0.033 Q 0.044 0.059 0.07 0.07 L 0.089 0.076 Q 0.102 0.082 0.108 0.089 Q 0.115 0.097 0.115 0.109 L 0.115 0.591 Q 0.115 0.604 0.108 0.611 Q 0.102 0.619 0.089 0.624 L 0.07 0.63 Q 0.044 0.64 0.044 0.667 Q 0.044 0.682 0.054 0.691 Q 0.065 0.7 0.086 0.7 L 0.402 0.7 Q 0.499 0.7 0.57 0.674 Q 0.639 0.648 0.677 0.602 Q 0.715 0.555 0.715 0.492 Q 0.715 0.442 0.685 0.403 Q 0.654 0.364 0.597 0.343 Q 0.539 0.321 0.458 0.321 L 0.48 0.341 Q 0.562 0.341 0.624 0.319 Q 0.685 0.297 0.72 0.258 Q 0.755 0.219 0.755 0.168 M 0.411 0.293 L 0.283 0.293 L 0.283 0.347 L 0.387 0.347 Q 0.424 0.347 0.449 0.361 Q 0.473 0.375 0.486 0.405 Q 0.498 0.434 0.498 0.479 Q 0.498 0.528 0.481 0.563 Q 0.465 0.598 0.434 0.617 Q 0.403 0.636 0.36 0.636 L 0.345 0.636 L 0.345 0.122 Q 0.345 0.092 0.362 0.078 Q 0.38 0.064 0.41 0.064 L 0.436 0.064 Q 0.465 0.064 0.485 0.076 Q 0.505 0.089 0.516 0.115 Q 0.527 0.14 0.527 0.175 Q 0.527 0.231 0.496 0.262 Q 0.466 0.293 0.411 0.293"],"C":[0.721,"M 0.692 0.202 Q 0.692 0.162 0.671 0.122 Q 0.65 0.083 0.611 0.051 Q 0.572 0.018 0.517 -0.001 Q 0.462 -0.02 0.394 -0.02 Q 0.281 -0.02 0.2 0.027 Q 0.118 0.073 0.074 0.156 Q 0.029 0.239 0.029 0.346 Q 0.029 0.427 0.056 0.495 Q 0.083 0.563 0.13 0.614 Q 0.178 0.664 0.242 0.692 Q 0.305 0.72 0.38 0.72 Q 0.426 0.72 0.455 0.712 Q 0.484 0.704 0.501 0.696 Q 0.519 0.687 0.531 0.687 Q 0.545 0.687 0.555 0.695 Q 0.565 0.703 0.574 0.711 Q 0.584 0.718 0.599 0.718 Q 0.611 0.718 0.619 0.71 Q 0.627 0.702 0.632 0.683 L 0.684 0.505 Q 0.689 0.49 0.68 0.478 Q 0.672 0.466 0.657 0.462 Q 0.64 0.459 0.627 0.465 Q 0.613 0.47 0.606 0.488 Q 0.58 0.548 0.549 0.582 Q 0.518 0.616 0.485 0.629 Q 0.452 0.642 0.417 0.642 Q 0.381 0.642 0.352 0.625 Q 0.324 0.608 0.303 0.574 Q 0.283 0.541 0.273 0.494 Q 0.262 0.448 0.262 0.389 Q 0.262 0.292 0.287 0.229 Q 0.313 0.165 0.358 0.133 Q 0.404 0.101 0.464 0.101 Q 0.515 0.101 0.559 0.128 Q 0.603 0.155 0.631 0.207 Q 0.639 0.224 0.649 0.228 Q 0.659 0.233 0.67 0.231 Q 0.682 0.229 0.687 0.221 Q 0.692 0.213 0.692 0.202"],"D":[0.835,"M 0.044 0.033 Q 0.044 0.059 0.07 0.07 L 0.089 0.076 Q 0.102 0.082 0.108 0.089 Q 0.115 0.097 0.115 0.109 L 0.115 0.591 Q 0.115 0.604 0.108 0.611 Q 0.102 0.619 0.089 0.624 L 0.07 0.63 Q 0.044 0.64 0.044 0.667 Q 0.044 0.682 0.054 0.691 Q 0.065 0.7 0.086 0.7 L 0.396 0.7 Q 0.488 0.7 0.563 0.672 Q 0.638 0.645 0.693 0.595 Q 0.747 0.544 0.776 0.476 Q 0.805 0.407 0.805 0.324 Q 0.805 0.23 0.761 0.157 Q 0.717 0.084 0.635 0.042 Q 0.554 0.0 0.444 0.0 L 0.086 0.0 Q 0.065 0.0 0.054 0.009 Q 0.044 0.018 0.044 0.033 M 0.415 0.07 Q 0.458 0.07 0.492 0.096 Q 0.527 0.122 0.547 0.178 Q 0.568 0.235 0.568 0.327 Q 0.568 0.399 0.554 0.455 Q 0.541 0.511 0.515 0.55 Q 0.489 0.59 0.453 0.61 Q 0.416 0.63 0.37 0.63 L 0.346 0.63 L 0.346 0.124 Q 0.346 0.096 0.36 0.083 Q 0.375 0.07 0.402 0.07"],"E":[0.691,"M 0.26 0.39 L 0.39 0.39 Q 0.421 0.39 0.434 0.403 Q 0.448 0.415 0.459 0.451 Q 0.464 0.468 0.473 0.475 Q 0.482 0.482 0.494 0.482 Q 0.52 0.482 0.527 0.453 L 0.567 0.294 Q 0.571 0.277 0.567 0.266 Q 0.562 0.256 0.547 0.251 Q 0.534 0.245 0.522 0.249 Q 0.51 0.253 0.501 0.265 Q 0.485 0.288 0.472 0.3 Q 0.459 0.312 0.442 0.317 Q 0.425 0.322 0.4 0.322 L 0.26 0.322 M 0.044 0.667 Q 0.044 0.682 0.054 0.691 Q 0.065 0.7 0.086 0.7 L 0.466 0.7 Q 0.488 0.7 0.503 0.705 Q 0.518 0.709 0.531 0.714 Q 0.544 0.718 0.561 0.718 Q 0.584 0.718 0.595 0.706 Q 0.606 0.693 0.614 0.665 L 0.656 0.522 Q 0.662 0.505 0.657 0.493 Q 0.651 0.481 0.636 0.476 Q 0.619 0.47 0.605 0.476 Q 0.591 0.482 0.582 0.499 Q 0.56 0.539 0.54 0.565 Q 0.521 0.591 0.501 0.605 Q 0.482 0.619 0.461 0.625 Q 0.439 0.63 0.412 0.63 L 0.346 0.63 L 0.346 0.13 Q 0.346 0.1 0.361 0.085 Q 0.376 0.07 0.404 0.07 L 0.427 0.07 Q 0.465 0.07 0.493 0.082 Q 0.522 0.094 0.549 0.127 Q 0.576 0.16 0.606 0.222 Q 0.613 0.237 0.625 0.243 Q 0.638 0.248 0.653 0.245 Q 0.67 0.242 0.678 0.23 Q 0.686 0.217 0.681 0.199 L 0.634 0.035 Q 0.626 0.008 0.615 -0.005 Q 0.603 -0.018 0.58 -0.018 Q 0.564 -0.018 0.551 -0.013 Q 0.539 -0.009 0.524 -0.004 Q 0.508 0.0 0.486 0.0 L 0.086 0.0 Q 0.065 0.0 0.054 0.009 Q 0.044 0.018 0.044 0.033 Q 0.044 0.059 0.07 0.07 L 0.089 0.076 Q 0.102 0.081 0.108 0.089 Q 0.115 0.097 0.115 0.109 L 0.115 0.591 Q 0.115 0.604 0.108 0.611 Q 0.102 0.619 0.089 0.624 L 0.07 0.63 Q 0.044 0.64 0.044 0.667"],"G":[0.783,"M 0.701 0.019 Q 0.701 -0.001 0.691 -0.01 Q 0.681 -0.02 0.662 -0.02 Q 0.645 -0.02 0.632 -0.011 Q 0.618 -0.003 0.605 0.009 Q 0.592 0.021 0.58 0.029 Q 0.569 0.038 0.557 0.038 Q 0.546 0.038 0.531 0.029 Q 0.517 0.021 0.497 0.009 Q 0.476 -0.002 0.448 -0.011 Q 0.419 -0.019 0.378 -0.019 Q 0.295 -0.019 0.231 0.006 Q 0.167 0.033 0.121 0.081 Q 0.076 0.13 0.053 0.197 Q 0.029 0.265 0.029 0.349 Q 0.029 0.429 0.057 0.496 Q 0.085 0.564 0.135 0.614 Q 0.184 0.664 0.251 0.692 Q 0.318 0.72 0.396 0.72 Q 0.446 0.72 0.476 0.712 Q 0.507 0.704 0.526 0.695 Q 0.545 0.687 0.559 0.687 Q 0.574 0.687 0.583 0.695 Q 0.593 0.703 0.603 0.71 Q 0.613 0.718 0.627 0.718 Q 0.639 0.718 0.648 0.71 Q 0.656 0.702 0.661 0.683 L 0.713 0.504 Q 0.717 0.489 0.709 0.477 Q 0.701 0.466 0.685 0.462 Q 0.669 0.458 0.655 0.464 Q 0.641 0.47 0.634 0.487 Q 0.608 0.548 0.575 0.582 Q 0.542 0.616 0.506 0.629 Q 0.469 0.642 0.432 0.642 Q 0.379 0.642 0.341 0.612 Q 0.302 0.581 0.282 0.523 Q 0.262 0.466 0.262 0.387 Q 0.262 0.286 0.286 0.219 Q 0.31 0.151 0.352 0.118 Q 0.394 0.084 0.448 0.084 Q 0.461 0.084 0.469 0.088 Q 0.478 0.092 0.484 0.099 Q 0.49 0.105 0.493 0.114 Q 0.496 0.123 0.496 0.135 L 0.496 0.248 Q 0.496 0.259 0.491 0.265 Q 0.486 0.27 0.47 0.275 L 0.448 0.281 Q 0.433 0.285 0.424 0.294 Q 0.415 0.302 0.415 0.315 Q 0.415 0.33 0.426 0.338 Q 0.436 0.346 0.458 0.346 L 0.717 0.346 Q 0.739 0.346 0.749 0.338 Q 0.759 0.33 0.759 0.315 Q 0.759 0.303 0.753 0.295 Q 0.747 0.288 0.734 0.282 L 0.723 0.278 Q 0.713 0.274 0.707 0.268 Q 0.701 0.261 0.701 0.248"],"J":[0.598,"M 0.526 0.141 Q 0.526 0.07 0.458 0.026 Q 0.39 -0.018 0.27 -0.018 Q 0.154 -0.018 0.09 0.024 Q 0.025 0.066 0.025 0.14 Q 0.025 0.191 0.053 0.222 Q 0.082 0.253 0.129 0.253 Q 0.171 0.253 0.198 0.224 Q 0.226 0.195 0.226 0.141 L 0.226 0.097 Q 0.226 0.07 0.238 0.056 Q 0.251 0.042 0.277 0.042 Q 0.302 0.042 0.317 0.056 Q 0.332 0.07 0.332 0.096 Q 0.332 0.121 0.32 0.144 Q 0.307 0.167 0.292 0.194 Q 0.276 0.221 0.264 0.256 Q 0.252 0.291 0.252 0.341 L 0.252 0.591 Q 0.252 0.604 0.246 0.612 Q 0.24 0.621 0.227 0.624 L 0.197 0.63 Q 0.181 0.633 0.174 0.642 Q 0.168 0.65 0.168 0.667 Q 0.168 0.682 0.178 0.691 Q 0.188 0.7 0.209 0.7 L 0.511 0.7 Q 0.533 0.7 0.543 0.691 Q 0.553 0.682 0.553 0.667 Q 0.553 0.64 0.528 0.63 L 0.509 0.624 Q 0.496 0.619 0.49 0.611 Q 0.483 0.604 0.483 0.591 L 0.483 0.355 Q 0.483 0.316 0.49 0.287 Q 0.496 0.26 0.505 0.237 Q 0.513 0.215 0.52 0.192 Q 0.526 0.17 0.526 0.141"],"P":[0.765,"M 0.738 0.437 Q 0.738 0.371 0.703 0.323 Q 0.668 0.275 0.603 0.248 Q 0.537 0.222 0.446 0.222 Q 0.387 0.222 0.341 0.234 Q 0.294 0.247 0.258 0.271 L 0.265 0.332 Q 0.284 0.318 0.301 0.309 Q 0.319 0.3 0.338 0.296 Q 0.357 0.292 0.381 0.292 Q 0.417 0.292 0.448 0.309 Q 0.478 0.326 0.496 0.359 Q 0.514 0.393 0.514 0.443 Q 0.514 0.501 0.494 0.543 Q 0.473 0.585 0.439 0.608 Q 0.404 0.63 0.358 0.63 L 0.346 0.63 L 0.346 0.109 Q 0.346 0.097 0.352 0.088 Q 0.357 0.08 0.371 0.076 L 0.402 0.07 Q 0.417 0.067 0.424 0.058 Q 0.43 0.05 0.43 0.033 Q 0.43 0.018 0.42 0.009 Q 0.41 0.0 0.389 0.0 L 0.086 0.0 Q 0.065 0.0 0.054 0.009 Q 0.044 0.018 0.044 0.033 Q 0.044 0.059 0.07 0.07 L 0.089 0.076 Q 0.102 0.082 0.108 0.089 Q 0.115 0.097 0.115 0.109 L 0.115 0.591 Q 0.115 0.604 0.108 0.611 Q 0.102 0.619 0.089 0.624 L 0.07 0.63 Q 0.044 0.64 0.044 0.667 Q 0.044 0.682 0.054 0.691 Q 0.065 0.7 0.086 0.7 L 0.365 0.7 Q 0.484 0.7 0.568 0.666 Q 0.651 0.632 0.695 0.573 Q 0.738 0.514 0.738 0.437"],"S":[0.647,"M 0.342 -0.015 Q 0.307 -0.015 0.282 -0.008 Q 0.257 -0.001 0.24 0.006 Q 0.223 0.013 0.211 0.013 Q 0.2 0.013 0.19 0.009 Q 0.18 0.004 0.171 -0.002 Q 0.162 -0.008 0.152 -0.013 Q 0.142 -0.018 0.132 -0.018 Q 0.116 -0.018 0.106 -0.009 Q 0.097 0.0 0.093 0.021 L 0.065 0.193 Q 0.062 0.207 0.069 0.217 Q 0.075 0.228 0.09 0.233 Q 0.107 0.239 0.12 0.233 Q 0.133 0.227 0.141 0.208 Q 0.173 0.148 0.203 0.116 Q 0.234 0.083 0.263 0.07 Q 0.293 0.057 0.325 0.057 Q 0.366 0.057 0.391 0.076 Q 0.416 0.096 0.416 0.131 Q 0.416 0.155 0.405 0.174 Q 0.393 0.192 0.357 0.209 Q 0.322 0.226 0.251 0.246 Q 0.173 0.27 0.126 0.302 Q 0.079 0.334 0.058 0.381 Q 0.036 0.427 0.036 0.491 Q 0.036 0.555 0.068 0.606 Q 0.1 0.656 0.158 0.684 Q 0.216 0.713 0.295 0.713 Q 0.336 0.713 0.365 0.706 Q 0.394 0.699 0.414 0.692 Q 0.434 0.684 0.449 0.684 Q 0.462 0.684 0.471 0.692 Q 0.481 0.7 0.493 0.708 Q 0.504 0.716 0.521 0.716 Q 0.537 0.716 0.548 0.706 Q 0.558 0.696 0.566 0.668 L 0.611 0.502 Q 0.616 0.484 0.61 0.47 Q 0.603 0.456 0.587 0.451 Q 0.571 0.446 0.558 0.452 Q 0.545 0.458 0.537 0.473 Q 0.504 0.537 0.468 0.574 Q 0.431 0.611 0.395 0.626 Q 0.358 0.641 0.324 0.641 Q 0.284 0.641 0.262 0.62 Q 0.24 0.598 0.24 0.563 Q 0.24 0.54 0.251 0.522 Q 0.263 0.503 0.297 0.484 Q 0.332 0.466 0.401 0.441 Q 0.477 0.414 0.524 0.382 Q 0.57 0.35 0.591 0.307 Q 0.612 0.265 0.612 0.206 Q 0.612 0.145 0.579 0.095 Q 0.546 0.044 0.486 0.015 Q 0.426 -0.015 0.342 -0.015"],"W":[1.117,"M 0.53 0.544 L 0.607 0.533 L 0.476 0.111 Q 0.471 0.097 0.469 0.084 Q 0.467 0.07 0.467 0.052 L 0.467 0.032 Q 0.467 0.016 0.458 0.008 Q 0.449 0.0 0.435 0.0 L 0.261 0.0 Q 0.247 0.0 0.238 0.008 Q 0.23 0.016 0.23 0.032 L 0.23 0.052 Q 0.23 0.062 0.228 0.07 Q 0.227 0.077 0.222 0.095 L 0.075 0.588 Q 0.07 0.605 0.064 0.613 Q 0.057 0.621 0.043 0.626 L 0.025 0.634 Q 0.015 0.638 0.01 0.647 Q 0.005 0.656 0.005 0.667 Q 0.005 0.682 0.015 0.691 Q 0.025 0.7 0.046 0.7 L 0.326 0.7 Q 0.347 0.7 0.357 0.691 Q 0.367 0.682 0.367 0.667 Q 0.367 0.644 0.345 0.636 L 0.329 0.631 Q 0.317 0.627 0.314 0.614 Q 0.311 0.601 0.317 0.579 L 0.452 0.112 L 0.379 0.061 M 0.885 0.667 Q 0.885 0.682 0.895 0.691 Q 0.905 0.7 0.926 0.7 L 1.075 0.7 Q 1.096 0.7 1.106 0.691 Q 1.116 0.682 1.116 0.667 Q 1.116 0.655 1.111 0.648 Q 1.105 0.641 1.091 0.634 L 1.077 0.627 Q 1.058 0.618 1.045 0.601 Q 1.032 0.585 1.024 0.551 L 0.906 0.111 Q 0.9 0.089 0.898 0.078 Q 0.896 0.067 0.896 0.052 L 0.896 0.032 Q 0.896 0.016 0.887 0.008 Q 0.878 0.0 0.865 0.0 L 0.686 0.0 Q 0.673 0.0 0.664 0.008 Q 0.655 0.016 0.655 0.032 L 0.655 0.052 Q 0.655 0.061 0.653 0.069 Q 0.652 0.076 0.646 0.095 L 0.507 0.588 Q 0.5 0.612 0.495 0.619 Q 0.49 0.626 0.482 0.629 L 0.465 0.637 Q 0.454 0.642 0.449 0.649 Q 0.444 0.656 0.444 0.667 Q 0.444 0.682 0.454 0.691 Q 0.464 0.7 0.485 0.7 L 0.755 0.7 Q 0.776 0.7 0.786 0.691 Q 0.796 0.682 0.796 0.667 Q 0.796 0.655 0.79 0.647 Q 0.784 0.639 0.772 0.634 L 0.757 0.629 Q 0.746 0.625 0.743 0.615 Q 0.74 0.604 0.747 0.578 L 0.875 0.11 L 0.808 0.061 L 0.946 0.561 Q 0.953 0.586 0.947 0.603 Q 0.941 0.621 0.917 0.631 L 0.905 0.636 Q 0.894 0.641 0.89 0.649 Q 0.885 0.656 0.885 0.667"],"a":[0.599,"M 0.332 0.068 L 0.332 0.08 L 0.316 0.08 L 0.316 0.404 Q 0.316 0.422 0.305 0.434 Q 0.295 0.446 0.278 0.446 Q 0.265 0.446 0.255 0.439 Q 0.245 0.433 0.245 0.422 L 0.245 0.367 Q 0.245 0.326 0.216 0.303 Q 0.188 0.28 0.135 0.28 Q 0.089 0.28 0.068 0.299 Q 0.045 0.318 0.045 0.352 Q 0.045 0.386 0.075 0.418 Q 0.105 0.451 0.165 0.473 Q 0.225 0.495 0.316 0.495 Q 0.421 0.495 0.473 0.456 Q 0.524 0.417 0.524 0.35 L 0.524 0.112 Q 0.524 0.102 0.529 0.096 Q 0.534 0.089 0.544 0.089 Q 0.552 0.089 0.558 0.094 Q 0.563 0.099 0.568 0.103 Q 0.571 0.106 0.575 0.109 Q 0.578 0.112 0.583 0.112 Q 0.592 0.112 0.595 0.105 Q 0.599 0.1 0.599 0.09 Q 0.599 0.068 0.583 0.044 Q 0.567 0.02 0.535 0.003 Q 0.503 -0.014 0.457 -0.014 Q 0.401 -0.014 0.366 0.009 Q 0.332 0.033 0.332 0.068 M 0.027 0.106 Q 0.027 0.174 0.089 0.214 Q 0.15 0.254 0.263 0.254 Q 0.292 0.254 0.314 0.25 Q 0.336 0.246 0.349 0.238 L 0.333 0.196 Q 0.322 0.202 0.313 0.204 Q 0.303 0.207 0.292 0.207 Q 0.268 0.207 0.254 0.191 Q 0.239 0.174 0.239 0.143 Q 0.239 0.111 0.254 0.094 Q 0.268 0.077 0.29 0.077 Q 0.305 0.077 0.318 0.084 Q 0.331 0.09 0.337 0.1 L 0.349 0.06 Q 0.325 0.025 0.28 0.005 Q 0.234 -0.014 0.182 -0.014 Q 0.113 -0.014 0.07 0.021 Q 0.027 0.055 0.027 0.106"],"e":[0.558,"M 0.533 0.302 Q 0.533 0.269 0.515 0.249 Q 0.496 0.231 0.462 0.231 L 0.165 0.231 L 0.165 0.281 L 0.298 0.281 Q 0.326 0.281 0.326 0.307 Q 0.326 0.371 0.311 0.399 Q 0.296 0.426 0.273 0.426 Q 0.255 0.426 0.241 0.413 Q 0.227 0.4 0.219 0.373 Q 0.21 0.346 0.21 0.304 Q 0.21 0.213 0.252 0.171 Q 0.292 0.129 0.363 0.129 Q 0.397 0.129 0.424 0.137 Q 0.452 0.144 0.477 0.168 Q 0.491 0.181 0.498 0.185 Q 0.505 0.19 0.512 0.19 Q 0.522 0.19 0.527 0.18 Q 0.531 0.17 0.531 0.156 Q 0.531 0.111 0.501 0.072 Q 0.471 0.033 0.417 0.009 Q 0.364 -0.014 0.292 -0.014 Q 0.216 -0.014 0.156 0.016 Q 0.095 0.046 0.059 0.101 Q 0.024 0.155 0.024 0.228 Q 0.024 0.308 0.057 0.369 Q 0.089 0.429 0.151 0.463 Q 0.213 0.496 0.3 0.496 Q 0.378 0.496 0.43 0.471 Q 0.481 0.446 0.507 0.402 Q 0.533 0.358 0.533 0.302"],"h":[0.683,"M 0.285 0.711 L 0.285 0.103 Q 0.285 0.084 0.288 0.075 Q 0.291 0.068 0.299 0.064 L 0.309 0.058 Q 0.326 0.049 0.326 0.032 Q 0.326 0.0 0.288 0.0 L 0.066 0.0 Q 0.046 0.0 0.037 0.008 Q 0.029 0.015 0.029 0.029 Q 0.029 0.039 0.034 0.046 Q 0.038 0.054 0.05 0.059 L 0.061 0.064 Q 0.069 0.067 0.071 0.075 Q 0.074 0.084 0.074 0.103 L 0.074 0.6 Q 0.074 0.616 0.07 0.623 Q 0.066 0.629 0.058 0.631 L 0.046 0.635 Q 0.036 0.638 0.031 0.645 Q 0.026 0.651 0.026 0.661 Q 0.026 0.672 0.033 0.679 Q 0.04 0.686 0.057 0.693 L 0.17 0.737 Q 0.195 0.746 0.21 0.75 Q 0.226 0.755 0.24 0.755 Q 0.263 0.755 0.274 0.743 Q 0.285 0.73 0.285 0.711 M 0.268 0.33 L 0.238 0.361 L 0.254 0.376 Q 0.324 0.441 0.373 0.468 Q 0.423 0.496 0.465 0.496 Q 0.529 0.496 0.566 0.452 Q 0.603 0.408 0.609 0.338 L 0.632 0.103 Q 0.634 0.084 0.636 0.075 Q 0.638 0.067 0.645 0.064 L 0.656 0.059 Q 0.667 0.054 0.672 0.046 Q 0.677 0.039 0.677 0.029 Q 0.677 0.015 0.669 0.008 Q 0.66 0.0 0.64 0.0 L 0.415 0.0 Q 0.378 0.0 0.378 0.032 Q 0.378 0.049 0.395 0.058 L 0.405 0.064 Q 0.412 0.068 0.416 0.075 Q 0.42 0.084 0.418 0.103 L 0.399 0.307 Q 0.396 0.34 0.384 0.355 Q 0.371 0.371 0.346 0.371 Q 0.331 0.371 0.315 0.364 Q 0.298 0.357 0.285 0.346"],"i":[0.35,"M 0.285 0.452 L 0.285 0.103 Q 0.285 0.084 0.288 0.075 Q 0.291 0.067 0.299 0.064 L 0.31 0.059 Q 0.322 0.054 0.327 0.046 Q 0.332 0.039 0.332 0.029 Q 0.332 0.015 0.323 0.008 Q 0.314 0.0 0.294 0.0 L 0.066 0.0 Q 0.046 0.0 0.037 0.008 Q 0.029 0.015 0.029 0.029 Q 0.029 0.039 0.034 0.046 Q 0.038 0.054 0.05 0.059 L 0.061 0.064 Q 0.069 0.067 0.071 0.075 Q 0.074 0.084 0.074 0.103 L 0.074 0.342 Q 0.074 0.357 0.07 0.363 Q 0.066 0.37 0.058 0.372 L 0.046 0.376 Q 0.036 0.38 0.031 0.386 Q 0.026 0.392 0.026 0.402 Q 0.026 0.413 0.033 0.42 Q 0.04 0.427 0.057 0.434 L 0.17 0.477 Q 0.197 0.487 0.212 0.492 Q 0.227 0.496 0.238 0.496 Q 0.262 0.496 0.274 0.483 Q 0.285 0.471 0.285 0.452 M 0.169 0.539 Q 0.114 0.539 0.081 0.566 Q 0.049 0.592 0.049 0.636 Q 0.049 0.681 0.081 0.707 Q 0.114 0.733 0.169 0.733 Q 0.225 0.733 0.257 0.707 Q 0.289 0.681 0.289 0.636 Q 0.289 0.592 0.257 0.566 Q 0.225 0.539 0.169 0.539"],"m":[1.006,"M 0.285 0.452 L 0.285 0.103 Q 0.285 0.084 0.288 0.075 Q 0.291 0.068 0.299 0.064 L 0.309 0.058 Q 0.326 0.049 0.326 0.032 Q 0.326 0.0 0.288 0.0 L 0.066 0.0 Q 0.046 0.0 0.037 0.008 Q 0.029 0.015 0.029 0.029 Q 0.029 0.039 0.034 0.046 Q 0.038 0.054 0.05 0.059 L 0.061 0.064 Q 0.069 0.067 0.071 0.075 Q 0.074 0.084 0.074 0.103 L 0.074 0.341 Q 0.074 0.357 0.07 0.363 Q 0.066 0.37 0.058 0.372 L 0.046 0.376 Q 0.036 0.38 0.031 0.386 Q 0.026 0.392 0.026 0.402 Q 0.026 0.413 0.033 0.42 Q 0.04 0.427 0.057 0.434 L 0.17 0.477 Q 0.195 0.487 0.21 0.492 Q 0.226 0.496 0.24 0.496 Q 0.263 0.496 0.274 0.483 Q 0.285 0.471 0.285 0.452 M 0.268 0.33 L 0.238 0.361 L 0.254 0.376 Q 0.324 0.443 0.374 0.469 Q 0.425 0.496 0.468 0.496 Q 0.534 0.496 0.574 0.452 Q 0.614 0.408 0.614 0.337 L 0.614 0.103 Q 0.614 0.084 0.617 0.075 Q 0.62 0.068 0.627 0.064 L 0.637 0.058 Q 0.653 0.049 0.653 0.032 Q 0.653 0.0 0.616 0.0 L 0.4 0.0 Q 0.362 0.0 0.362 0.032 Q 0.362 0.049 0.379 0.058 L 0.389 0.064 Q 0.397 0.068 0.4 0.075 Q 0.403 0.084 0.403 0.103 L 0.403 0.307 Q 0.403 0.339 0.389 0.355 Q 0.376 0.371 0.349 0.371 Q 0.333 0.371 0.316 0.364 Q 0.299 0.358 0.285 0.346 M 0.596 0.33 L 0.566 0.361 L 0.581 0.376 Q 0.65 0.44 0.699 0.468 Q 0.747 0.496 0.788 0.496 Q 0.853 0.496 0.889 0.452 Q 0.925 0.408 0.932 0.337 L 0.955 0.103 Q 0.957 0.084 0.959 0.075 Q 0.961 0.067 0.969 0.064 L 0.98 0.059 Q 0.991 0.054 0.996 0.046 Q 1.0 0.039 1.0 0.029 Q 1.0 0.015 0.992 0.008 Q 0.983 0.0 0.963 0.0 L 0.739 0.0 Q 0.702 0.0 0.702 0.032 Q 0.702 0.049 0.718 0.058 L 0.728 0.064 Q 0.735 0.068 0.739 0.075 Q 0.743 0.084 0.741 0.103 L 0.722 0.307 Q 0.719 0.339 0.707 0.355 Q 0.695 0.371 0.669 0.371 Q 0.655 0.371 0.64 0.364 Q 0.626 0.357 0.613 0.346"],"o":[0.621,"M 0.314 0.496 Q 0.399 0.496 0.462 0.464 Q 0.525 0.431 0.56 0.374 Q 0.596 0.316 0.596 0.239 Q 0.596 0.168 0.559 0.111 Q 0.522 0.053 0.457 0.02 Q 0.392 -0.014 0.306 -0.014 Q 0.222 -0.014 0.158 0.019 Q 0.095 0.051 0.06 0.109 Q 0.025 0.167 0.025 0.243 Q 0.025 0.316 0.061 0.372 Q 0.099 0.429 0.164 0.463 Q 0.229 0.496 0.314 0.496 M 0.35 0.057 Q 0.369 0.061 0.38 0.084 Q 0.39 0.105 0.389 0.148 Q 0.388 0.19 0.373 0.255 Q 0.36 0.317 0.344 0.356 Q 0.328 0.396 0.309 0.413 Q 0.29 0.43 0.27 0.425 Q 0.251 0.42 0.241 0.399 Q 0.231 0.377 0.232 0.335 Q 0.234 0.292 0.247 0.227 Q 0.26 0.166 0.276 0.126 Q 0.292 0.086 0.311 0.07 Q 0.33 0.052 0.35 0.057"],"p":[0.662,"M 0.276 0.452 L 0.276 0.407 L 0.285 0.388 L 0.285 -0.13 Q 0.285 -0.149 0.288 -0.158 Q 0.291 -0.166 0.299 -0.17 L 0.31 -0.174 Q 0.322 -0.179 0.326 -0.186 Q 0.331 -0.194 0.331 -0.203 Q 0.331 -0.217 0.322 -0.225 Q 0.314 -0.233 0.294 -0.233 L 0.066 -0.233 Q 0.046 -0.233 0.037 -0.225 Q 0.029 -0.217 0.029 -0.203 Q 0.029 -0.194 0.034 -0.186 Q 0.038 -0.179 0.05 -0.174 L 0.061 -0.17 Q 0.068 -0.166 0.071 -0.158 Q 0.074 -0.149 0.074 -0.13 L 0.074 0.342 Q 0.074 0.357 0.07 0.363 Q 0.066 0.37 0.058 0.372 L 0.046 0.376 Q 0.036 0.38 0.031 0.386 Q 0.026 0.392 0.026 0.402 Q 0.026 0.413 0.033 0.42 Q 0.04 0.426 0.057 0.433 L 0.16 0.477 Q 0.184 0.487 0.2 0.492 Q 0.215 0.496 0.229 0.496 Q 0.252 0.496 0.264 0.483 Q 0.276 0.471 0.276 0.452 M 0.248 0.315 L 0.214 0.348 Q 0.257 0.417 0.309 0.457 Q 0.362 0.496 0.43 0.496 Q 0.49 0.496 0.537 0.466 Q 0.584 0.435 0.611 0.382 Q 0.638 0.328 0.638 0.258 Q 0.638 0.176 0.605 0.115 Q 0.572 0.054 0.514 0.02 Q 0.456 -0.014 0.383 -0.014 Q 0.323 -0.014 0.278 0.011 Q 0.234 0.037 0.201 0.089 L 0.255 0.125 Q 0.277 0.092 0.297 0.079 Q 0.318 0.065 0.342 0.065 Q 0.365 0.065 0.383 0.082 Q 0.401 0.099 0.41 0.137 Q 0.42 0.174 0.42 0.236 Q 0.42 0.292 0.41 0.327 Q 0.4 0.361 0.383 0.378 Q 0.365 0.394 0.342 0.394 Q 0.315 0.394 0.292 0.375 Q 0.269 0.356 0.248 0.315"],"r":[0.532,"M 0.267 0.273 Q 0.267 0.349 0.286 0.399 Q 0.306 0.448 0.34 0.472 Q 0.372 0.496 0.412 0.496 Q 0.465 0.496 0.493 0.464 Q 0.521 0.432 0.521 0.369 Q 0.521 0.304 0.495 0.273 Q 0.469 0.242 0.426 0.242 Q 0.384 0.242 0.363 0.264 Q 0.342 0.285 0.342 0.324 L 0.342 0.345 Q 0.342 0.357 0.336 0.364 Q 0.331 0.371 0.32 0.371 Q 0.31 0.371 0.302 0.362 Q 0.294 0.353 0.29 0.334 Q 0.285 0.314 0.285 0.281 M 0.272 0.452 L 0.285 0.346 L 0.285 0.103 Q 0.285 0.086 0.29 0.079 Q 0.295 0.071 0.313 0.068 L 0.351 0.06 Q 0.366 0.058 0.373 0.05 Q 0.38 0.043 0.38 0.03 Q 0.38 0.015 0.37 0.008 Q 0.361 0.0 0.342 0.0 L 0.066 0.0 Q 0.046 0.0 0.037 0.008 Q 0.029 0.015 0.029 0.029 Q 0.029 0.039 0.034 0.046 Q 0.038 0.054 0.05 0.059 L 0.061 0.064 Q 0.069 0.067 0.071 0.075 Q 0.074 0.084 0.074 0.103 L 0.074 0.34 Q 0.074 0.355 0.07 0.362 Q 0.066 0.368 0.058 0.371 L 0.046 0.374 Q 0.036 0.378 0.031 0.384 Q 0.026 0.391 0.026 0.4 Q 0.026 0.412 0.033 0.419 Q 0.04 0.426 0.057 0.432 L 0.167 0.474 Q 0.202 0.488 0.216 0.492 Q 0.232 0.496 0.24 0.496 Q 0.254 0.496 0.261 0.486 Q 0.269 0.476 0.272 0.452"],"s":[0.532,"M 0.267 0.049 Q 0.295 0.049 0.309 0.061 Q 0.323 0.073 0.323 0.091 Q 0.323 0.102 0.319 0.111 Q 0.315 0.12 0.3 0.128 Q 0.285 0.136 0.254 0.141 Q 0.162 0.157 0.113 0.183 Q 0.065 0.208 0.047 0.244 Q 0.029 0.279 0.029 0.323 Q 0.029 0.404 0.086 0.45 Q 0.142 0.496 0.253 0.496 Q 0.29 0.496 0.313 0.49 Q 0.336 0.484 0.35 0.478 Q 0.363 0.472 0.374 0.472 Q 0.387 0.472 0.394 0.478 Q 0.401 0.484 0.408 0.49 Q 0.415 0.496 0.429 0.496 Q 0.439 0.496 0.448 0.489 Q 0.456 0.482 0.461 0.464 L 0.487 0.373 Q 0.495 0.348 0.492 0.333 Q 0.488 0.318 0.473 0.311 Q 0.457 0.306 0.446 0.311 Q 0.434 0.317 0.423 0.333 Q 0.4 0.367 0.375 0.389 Q 0.35 0.411 0.323 0.423 Q 0.295 0.434 0.266 0.434 Q 0.233 0.434 0.216 0.421 Q 0.2 0.408 0.2 0.388 Q 0.2 0.374 0.206 0.365 Q 0.213 0.355 0.234 0.347 Q 0.255 0.34 0.296 0.332 Q 0.369 0.319 0.412 0.294 Q 0.454 0.27 0.472 0.235 Q 0.49 0.2 0.49 0.151 Q 0.49 0.102 0.464 0.065 Q 0.437 0.027 0.39 0.006 Q 0.344 -0.014 0.284 -0.014 Q 0.247 -0.014 0.226 -0.008 Q 0.205 -0.002 0.192 0.005 Q 0.178 0.011 0.165 0.011 Q 0.152 0.011 0.143 0.005 Q 0.133 -0.002 0.124 -0.008 Q 0.115 -0.014 0.103 -0.014 Q 0.092 -0.014 0.085 -0.006 Q 0.077 0.002 0.074 0.021 L 0.059 0.108 Q 0.054 0.133 0.058 0.145 Q 0.062 0.158 0.075 0.164 Q 0.09 0.17 0.102 0.164 Q 0.114 0.157 0.127 0.14 Q 0.161 0.089 0.197 0.069 Q 0.233 0.049 0.267 0.049"],"u":[0.672,"M 0.394 0.1 L 0.394 0.108 L 0.387 0.108 L 0.387 0.341 Q 0.387 0.357 0.382 0.363 Q 0.378 0.37 0.37 0.372 L 0.358 0.376 Q 0.348 0.38 0.344 0.386 Q 0.339 0.392 0.339 0.402 Q 0.339 0.413 0.345 0.42 Q 0.351 0.427 0.369 0.434 L 0.482 0.477 Q 0.507 0.487 0.523 0.491 Q 0.538 0.496 0.553 0.496 Q 0.575 0.496 0.586 0.483 Q 0.598 0.471 0.598 0.452 L 0.598 0.103 Q 0.598 0.084 0.601 0.075 Q 0.604 0.067 0.611 0.064 L 0.623 0.059 Q 0.633 0.054 0.638 0.046 Q 0.643 0.039 0.643 0.029 Q 0.643 0.015 0.635 0.008 Q 0.626 0.0 0.607 0.0 L 0.482 0.0 Q 0.447 0.0 0.42 0.03 Q 0.394 0.059 0.394 0.1 M 0.065 0.145 L 0.065 0.341 Q 0.065 0.357 0.06 0.363 Q 0.056 0.37 0.048 0.372 L 0.036 0.376 Q 0.026 0.38 0.021 0.386 Q 0.017 0.392 0.017 0.402 Q 0.017 0.413 0.023 0.42 Q 0.029 0.427 0.047 0.434 L 0.16 0.477 Q 0.186 0.487 0.202 0.492 Q 0.217 0.496 0.229 0.496 Q 0.252 0.496 0.264 0.483 Q 0.276 0.471 0.276 0.452 L 0.276 0.174 Q 0.276 0.143 0.29 0.127 Q 0.305 0.111 0.332 0.111 Q 0.348 0.111 0.366 0.117 Q 0.384 0.124 0.398 0.137 L 0.415 0.152 L 0.445 0.12 L 0.429 0.106 Q 0.359 0.04 0.307 0.013 Q 0.256 -0.014 0.212 -0.014 Q 0.146 -0.014 0.105 0.03 Q 0.065 0.074 0.065 0.145"]};
+const N=10,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=x=>(x=clamp(x),x*x*x*(x*(x*6-15)+10)),mix=(a,b,t)=>a+(b-a)*t;
+const stage=$('#stage'),pin=$('.pin'),cv=$('#gl'),cards=$$('.card'),tags=$$('.tag'),ovs=$$('.ov'),fb=$$('.frets button');
+let W=1,H=1,unit=1,tall=false;
+
+/* ---------- 모양 ---------- */
+const L=26,fx=n=>L*(1-2**(-n/12)),mid=n=>(fx(n)+fx(n-1))/2,press=n=>fx(n)-.36*(fx(n)-fx(n-1));
+const hw=x=>.98+x*.017,sz=(s,x)=>(s-3.5)/2.5*(.8+x*.0155),sy=x=>.1+x*.005;
+const WOOD=0x4a1d10,BONE=0xf3e4c8,KEY=0xffbe0a;
+const lac=(c,r=.38,o={})=>new T.MeshPhysicalMaterial({color:c,roughness:r,clearcoat:.5,clearcoatRoughness:.28,...o});
+const M={board:lac(0x260b05,.36,{envMapIntensity:.55}),neck:lac(0x581706,.36,{envMapIntensity:.6}),body:lac(0x701f07,.34,{clearcoat:.2,envMapIntensity:.6}),floor:lac(0x4a1a0d,.6,{clearcoat:0,envMapIntensity:.1}),bone:lac(BONE,.4),dark:lac(0x2a0f07,.45),pearl:lac(0xa9937c,.35),
+ metal:new T.MeshStandardMaterial({color:0xd8d2c8,metalness:1,roughness:.27}),brass:new T.MeshStandardMaterial({color:0xd6b27c,metalness:1,roughness:.3})};
+const scene=new T.Scene();scene.background=new T.Color(0x1d0a05);scene.fog=new T.Fog(0x1d0a05,40,95);
+const add=(g,m,p=scene,sh=1)=>{const o=new T.Mesh(g,m);o.castShadow=!!sh;o.receiveShadow=true;p.add(o);return o};
+/* 판: (x,z) 평면에 그린 외곽선을 아래로 두껍게, 모서리는 둥글게 */
+const slab=(shape,depth,bev,top=0,seg=3,cs=24)=>{const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:bev>0,bevelThickness:bev,bevelSize:bev,bevelOffset:-bev,bevelSegments:seg,curveSegments:cs});g.rotateX(Math.PI/2);g.translate(0,top-bev,0);return g};
+const poly=p=>{const s=new T.Shape();p.forEach((q,i)=>i?s.lineTo(...q):s.moveTo(...q));s.closePath();return s};
+const rr=(w,h,r)=>{r=Math.min(r,w/2-.004,h/2-.004);const p=[];for(const [cx,cy,a] of [[w/2-r,h/2-r,0],[r-w/2,h/2-r,1],[r-w/2,r-h/2,2],[w/2-r,r-h/2,3]])for(let i=0;i<=10;i++){const t=(a+i/10)*Math.PI/2;p.push([cx+r*Math.cos(t),cy+r*Math.sin(t)])}return poly(p)};
+const word=(t,size,depth,bev=.02)=>{let x=0;const sh=[];for(const c of t){if(c==' '){x+=.24;continue}const [w,d]=GL[c],a=d.split(' '),p=new T.ShapePath();let i=0;
+  while(i<a.length){const o=a[i++],v=()=>+a[i++],X=()=>(v()+x)*size,Y=()=>v()*size;if(o=='M')p.moveTo(X(),Y());else if(o=='L')p.lineTo(X(),Y());else if(o=='Q')p.quadraticCurveTo(X(),Y(),X(),Y());else p.bezierCurveTo(X(),Y(),X(),Y(),X(),Y())}
+  sh.push(...p.toShapes());x+=w}
+ const g=new T.ExtrudeGeometry(sh,{depth,bevelEnabled:bev>0,bevelThickness:bev,bevelSize:bev*.6,bevelSegments:2,curveSegments:5});g.computeBoundingBox();const b=g.boundingBox;g.translate(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,0);return g};
+const flat=g=>g.rotateX(-Math.PI/2);
+
+const E=17.9;
+add(slab(poly([[-.02,-hw(0)],[E,-hw(E)],[E,hw(E)],[-.02,hw(0)]]),.1,.025),M.board);
+add(slab(poly([[-.4,-.94],[15,-1.16],[15,1.16],[-.4,.94]]),.36,.1,-.14),M.neck);
+add(new T.PlaneGeometry(140,90).rotateX(-Math.PI/2).translate(10,-.72,0),M.floor,scene,0);
+{const g=slab(rr(.17,hw(0)*2,.04),.2,.03,.13);g.translate(-.1,0,0);add(g,M.bone)}
+for(let i=1;i<=20;i++){const x=fx(i),g=new T.CapsuleGeometry(.036,hw(x)*2-.1,4,10);g.rotateX(Math.PI/2);g.scale(1,1.15,1);g.translate(x,.012,0);add(g,M.metal)}
+const disc=(r,h,b,seg=48)=>{const s=new T.Shape();for(let i=0;i<seg;i++){const t=i/seg*Math.PI*2;s[i?'lineTo':'moveTo'](r*Math.cos(t),r*Math.sin(t))}return slab(s,h-2*b,b,h,4,seg)};
+for(const f of [3,5,7,9,15,17]){const g=disc(.1,.03,.008);g.translate(mid(f),-.022,0);add(g,M.pearl,scene,0)}
+for(const z of [-.48,.48]){const g=disc(.1,.03,.008);g.translate(mid(12),-.022,z);add(g,M.pearl,scene,0)}
+/* 줄: 꼭짓점 셰이더에서 정상파로 떨림 */
+const time={value:0},amp=[];
+for(let s=1;s<=6;s++){const r=.011+s*.0034,g=new T.CylinderGeometry(r,r,L,8,420);g.rotateZ(Math.PI/2);g.translate(L/2,0,0);const p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const x=p.getX(i);p.setY(i,p.getY(i)+sy(x));p.setZ(i,p.getZ(i)+sz(s,x))}
+ const u={value:0};amp[s]=u;const m=(s>3?M.brass:M.metal).clone(),bend=c=>{c.uniforms.uA=u;c.uniforms.uT=time;c.vertexShader='uniform float uA,uT;\n'+c.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ float q=position.x/26.;float w=sin(q*3.14159*7.)*.72+sin(q*3.14159*3.)*.5;float e=smoothstep(0.,.03,q)*smoothstep(1.,.97,q);
+ transformed.z+=uA*e*w*sin(uT*${(44+s*3).toFixed(1)});transformed.y+=uA*e*.35*abs(w)*sin(uT*${(44+s*3).toFixed(1)}+1.);`)};
+ m.onBeforeCompile=bend;m.customProgramCacheKey=()=>'str'+s;const o=add(g,m);o.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});o.customDepthMaterial.onBeforeCompile=bend;o.customDepthMaterial.customProgramCacheKey=()=>'strd'+s;o.frustumCulled=false}
+/* 헤드: 줄감개 여섯, 브랜드 이름 */
+const head=new T.Group();head.rotation.z=.07;head.position.set(-.2,-.05,0);scene.add(head);
+{const s=new T.Shape();s.moveTo(.1,-.98);s.bezierCurveTo(-.5,-1,-.7,-1.42,-1.2,-1.45);s.lineTo(-7.4,-1.75);s.bezierCurveTo(-7.9,-1.1,-7.55,-.5,-7.9,0);s.bezierCurveTo(-7.55,.5,-7.9,1.1,-7.4,1.75);s.lineTo(-1.2,1.45);s.bezierCurveTo(-.7,1.42,-.5,1,.1,.98);s.closePath();
+ add(slab(s,.28,.07,0,4),M.neck,head);
+ for(const k of [6,5,4,3,2,1]){const j=k>3?6-k:k-1,d=k>3?1:-1,x=-1.35-j*1.12,z=d*.92;
+  const a=new T.CylinderGeometry(.1,.1,.42,24);a.translate(x,.2,z);add(a,M.metal,head);const c=disc(.24,.07,.02);c.translate(x,0,z);add(c,M.metal,head);
+  const b=new T.CylinderGeometry(.055,.055,1,14);b.rotateX(Math.PI/2);b.translate(x,-.2,d*1.95);add(b,M.metal,head);
+  const t=slab(rr(.62,.42,.19),.14,.05,-.08,4);t.translate(x,0,d*2.55);add(t,M.bone,head);
+  const A=new T.Vector3(.2,.15,sz(k,0)),B=new T.Vector3(x,.27,z-d*.1),r=.011+k*.0034,l=A.distanceTo(B),w=new T.CylinderGeometry(r,r,l,8),o=add(w,k>3?M.brass:M.metal,head);o.position.copy(A).lerp(B,.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.clone().sub(A).normalize())}
+ const a=flat(word('Super J',.92,.07));a.translate(-5.95,0,-.5);add(a,M.bone,head);const b=flat(word('Worship',.86,.07));b.translate(-5.95,0,.52);add(b,M.bone,head)}
+/* 몸통 */
+{const s=new T.Shape(),o=14.5;s.moveTo(o,0);const side=d=>[[o-.1,3*d,o+.6,5.8*d,o+4.4,5.8*d],[o+7,5.8*d,o+7,4.9*d,o+9,4.9*d],[o+11.4,4.9*d,o+11.6,7.7*d,o+15.4,7.7*d],[o+19,7.7*d,o+20,3.6*d,o+20,0]];
+ side(1).forEach(c=>s.bezierCurveTo(...c));const q=side(-1).reverse();let pts=side(-1),seg=[];pts.reduce((a,c)=>{seg.push([c[2],c[3],c[0],c[1],a[0],a[1]]);return [c[4],c[5]]},[o,0]);seg.reverse().forEach(c=>s.bezierCurveTo(...c));
+ const h=new T.Path();h.absarc(19.9,0,1.95,0,Math.PI*2,true);const line=s.getPoints(40);s.holes.push(h);add(slab(s,.5,.1,-.13,4,40),M.body);
+ add(new T.TubeGeometry(new T.CatmullRomCurve3(line.slice(0,-1).map(p=>new T.Vector3(p.x,-.17,p.y)),true),500,.085,8,true),M.bone);
+ for(const [r,w,m] of [[2.12,.1,M.bone],[2.42,.2,M.dark],[2.62,.06,M.bone]]){const g=new T.Shape();g.absarc(19.9,0,r+w/2,0,Math.PI*2);const k=new T.Path();k.absarc(19.9,0,r-w/2,0,Math.PI*2,true);g.holes.push(k);add(slab(g,.02,.008,-.1,2,90),m)}
+ add(new T.CircleGeometry(2.1,64).rotateX(-Math.PI/2).translate(19.9,-.6,0),new T.MeshStandardMaterial({color:0x120502,roughness:.9}),scene,0);
+ const b=slab(rr(1.25,5.4,.3),.16,.06,.05,4);b.translate(26.2,0,0);add(b,M.dark);const d=slab(rr(.14,2.9,.05),.1,.03,.2);d.translate(25.98,0,0);add(d,M.bone);
+ for(let i=1;i<=6;i++){const p=new T.SphereGeometry(.12,20,14);p.translate(26.5,.07,sz(i,26));add(p,M.bone)}}
+
+/* ---------- 칸 번호와 표시 ---------- */
+const cKey=new T.Color(KEY),cBone=new T.Color(BONE),cDim=new T.Color(0x7d654c),tileG=(w)=>slab(rr(w,w,.07),.05,.025,.1,4),dotG=disc(.155,.1,.03);
+const nums=STEPS.map((s,i)=>{const m=M.bone.clone();m.emissive=new T.Color(0xffb000);m.emissiveIntensity=0;const o=add(word(''+(i+1),.82,.12,.03),m);o.position.set(mid(i+1),-.42,1.5);o.rotation.x=-.95;return o});
+const marks=STEPS.map((st,si)=>st.marks.map(k=>{const g=new T.Group(),m=lac(BONE,.36);m.emissive=new T.Color(0xffa800);m.emissiveIntensity=0;let x,z,y=.1;
+ if(k.k=='dot'){x=press(k.f);z=sz(k.s,x);add(dotG,m,g)}
+ else if(k.k=='tile'){x=mid(k.f)+k.o;z=k.z??sz(k.s,x);add(tileG(k.w||.3),m,g)}
+ else if(k.k=='bar'){x=press(k.f);z=0;add(slab(rr(.3,2.02,.15),.06,.035,.13,5),m,g)}
+ else{x=fx(3)+.19+k.i*.215;z=0;const a=.075,h=.13,l=.74,s=poly([[-a/2,l],[-a/2,-.42],[-h*.78,-.42],[0,-l],[h*.78,-.42],[a/2,-.42],[a/2,l]].map(p=>[p[0],k.up?-p[1]:p[1]]));add(slab(s,.05,.018,.1),m,g)}
+ if(k.c){const t=flat(word(k.c,k.c.length>1?.2:k.k=='tile'?(k.w?.3:.24):.2,.018,.004));t.translate(0,k.k=='tile'?.1:.1,0);add(t,M.dark,g,0)}
+ const hm=new T.Vector3(x,y,z);g.position.copy(hm);g.visible=false;scene.add(g);let from=null;if(k.from){const X=press(k.from[1]);from=new T.Vector3(X,y+.1,sz(k.from[0],X))}
+ return {g,m,hm,from,b:k.b,hot:0}}));
+
+/* ---------- 빛 ---------- */
+let R;try{R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'})}catch(e){cv.style.display='none'}
+if(R){R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.98;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+ const e=new T.Scene();e.background=new T.Color(0x0d0502);const box=(w,h,x,y,z,c,i)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(i),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m)};
+ box(16,2.2,0,9,-7,0xffe2b8,9);box(3,9,-11,5,2,0xffc48a,5);box(10,1.2,6,7,9,0xfff0d8,5);box(5,5,12,3,-5,0xff9a5a,2.5);
+ const p=new T.PMREMGenerator(R);scene.environment=p.fromScene(e,.03).texture}
+const key=new T.SpotLight(0xffe9c8,260,40,.36,.85,1.7);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.radius=5;key.shadow.bias=-.0004;key.shadow.normalBias=.02;key.shadow.camera.near=2;key.shadow.camera.far=40;scene.add(key,key.target);
+const rim=new T.DirectionalLight(0xffa868,1.5);scene.add(rim,rim.target);
+
+/* ---------- 카메라 길 ---------- */
+const cam=new T.PerspectiveCamera(30,1,.1,140),V=(...a)=>new T.Vector3(...a);let K=[];
+function keys(){K=[];const wide=W/H;
+ K[0]=tall?{p:V(1.2,3.6,5.4),t:V(4.6,0,0),o:[.02,.2],u:V(0,1,0)}:{p:V(1.2,2.7,5),t:V(5.4,0,.1),o:[.14,.06],u:V(0,1,0)};
+ for(let i=1;i<=8;i++){const x=(mid(i)+(i==3||i==5?mid(i)-.25:i==7?mid(i)+.5:mid(i)))/2,z=1-.02*i;
+  K[i]=tall?{p:V(x-2.1,5*z,5.1*z),t:V(x,-.1,.25),o:[.02,.095],u:V(0,1,0)}:{p:V(x-2.7*z,3.7*z,4.5*z),t:V(x,-.1,.45),o:[.235,0],u:V(0,1,0)}}
+ const d=tall?0:clamp(1.78/wide,.82,1.5);
+ K[9]=tall?{p:V(7,36/Math.min(1,W/H*1.9),.1),t:V(6.2,0,0),o:[-.06,.2],u:V(-1,0,0)}:{p:V(4.6,24*d,17*d),t:V(6,0,1.2),o:[0,.035],u:V(0,1,0)};
+ K[10]=tall?{p:V(-6.1,17.5,9),t:V(-5.6,-.3,0),o:[0,.14],u:V(0,1,0)}:{p:V(-6.6,8.2,7.6),t:V(-5,-.3,0),o:[.2,.06],u:V(0,1,0)}}
+function shoot(p,drift){const i=Math.min(N-1,Math.floor(p)),f=p-i,a=K[i],b=K[i+1],lift=(i==0?9.5:0)*Math.sin(Math.PI*f)**2;
+ cam.up.lerpVectors(a.u,b.u,f).normalize();cam.position.lerpVectors(a.p,b.p,f);const t=a.t.clone().lerp(b.t,f);cam.position.y+=lift;cam.position.z+=lift*.55;t.x+=lift*.25;
+ cam.position.x+=drift;t.x+=drift*.8;cam.lookAt(t);const ox=mix(a.o[0],b.o[0],f)*(1-lift/9.5*.8),oy=mix(a.o[1],b.o[1],f);cam.setViewOffset(W,H,-ox*W,-oy*H,W,H);
+ cam.updateMatrixWorld();const far=ss((p-8)/1)*(1-ss(p-9)),kx=mix(clamp(t.x,-6,11),9,far);key.target.position.set(kx,0,0);key.position.set(kx-1.5,mix(9,24,far)+lift*.7,mix(1.6,6,far));key.intensity=mix(200,1150,far)+lift*55;key.angle=mix(.34,.5,far);
+ rim.target.position.set(kx,0,0);rim.position.set(kx+5,3.2,-7)}
+function fit(){W=pin.clientWidth;H=pin.clientHeight;tall=W/H<.95;unit=(stage.offsetHeight-H)/N;cam.aspect=W/H;cam.fov=tall?36:30;cam.updateProjectionMatrix();if(R){R.setPixelRatio(Math.min(devicePixelRatio||1,W<700?1.6:1.75));R.setSize(W,H,false)}keys()}
+addEventListener('resize',fit);fit();
+
+/* ---------- 박자: ♩=60, 한 마디 4초 ---------- */
+const START=[0,8,12,16,20,24,28,32,36,44,52],END=60,MOVE=[4,1,1,1,1,1,1,1,2,3];
+let auto=false,t0=0,pS=0,act=0,lt=0,fired=-1,actAt=0;const now=()=>performance.now()/1000;
+const toScene=s=>{stop();scrollTo({top:stage.offsetTop+s*unit,behavior:still||Math.abs(s-pS)>2.5?'instant':'smooth'})};
+function setSound(v){snd.on=v;if(v)snd.wake();$('#snd').textContent=v?'소리 끄기':'소리 켜기';$('#snd').setAttribute('aria-pressed',v)}
+function play(){setSound(true);const s=act>=9?0:act;scrollTo({top:stage.offsetTop+s*unit,behavior:'instant'});if(s==0)pS=0;auto=true;t0=now()+.15-START[s];lt=-.15;fired=-1;label()}
+function stop(){if(auto){auto=false;actAt=now()-Math.max(0,lt)/2;label()}}
+function label(){$('#play').textContent=auto?'멈추기':'연주로 보기';$('#play').setAttribute('aria-pressed',auto)}
+$('#play').onclick=()=>auto?stop():play();$('#snd').onclick=()=>setSound(!snd.on);$('[data-play]').onclick=play;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-to]');if(b)toScene(+b.dataset.to)});
+for(const e of ['wheel','touchmove'])addEventListener(e,stop,{passive:true});addEventListener('keydown',e=>{if(/Arrow|Page|Home|End/.test(e.key))stop()});
+const ring=(s,a=1)=>{if(!still)amp[s].value=Math.max(amp[s].value,.055*a)};
+const PLAY=i=>i==0?[[0,G,.02],[4,Em,.05]]:i==9?[[0,G,.012],[2,D,.03],[4,Em,.03],[6,C,.03]]:i==10?[[0,G,.07]]:STEPS[i-1].play;
+function activate(s){act=s;fired=-9;actAt=now()+(s?.28:.1);cards.forEach(c=>c.classList.toggle('on',+c.dataset.s==s));fb.forEach((b,i)=>b.setAttribute('aria-current',i+1==s));tags.forEach((t,i)=>t.style.opacity=0)}
+
+/* ---------- 직접 튕기기 ---------- */
+const ray=new T.Raycaster(),pl=new T.Plane(new T.Vector3(0,1,0),-.11),hitP=new T.Vector3();let lastS=0;
+function under(e){const r=cv.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);if(!ray.ray.intersectPlane(pl,hitP)||hitP.x<0||hitP.x>L)return 0;const s=Math.round(hitP.z/(.8+hitP.x*.0155)*2.5+3.5);return s>=1&&s<=6?s:0}
+const fretOf=x=>x>E?0:Math.max(1,Math.ceil(-12*Math.log2(1-x/L)));
+cv.addEventListener('pointermove',e=>{if(e.pointerType=='touch')return;const s=under(e);cv.style.cursor=s?'pointer':'';if(s&&s!=lastS&&!auto){ring(s,.8);snd.pluck(s,fretOf(hitP.x))}lastS=s});
+cv.addEventListener('click',e=>{const s=under(e);if(s){snd.wake();ring(s,1.3);snd.pluck(s,fretOf(hitP.x),0,1)}});
+
+/* ---------- 매 프레임 ---------- */
+const v3=new T.Vector3(),proj=(x,y,z)=>{v3.set(x,y,z).project(cam);return [(v3.x+1)/2*W,(1-v3.y)/2*H]};
+let prev=now(),seen=true;new IntersectionObserver(e=>seen=e[0].isIntersecting).observe(pin);
+function frame(){requestAnimationFrame(frame);const n=now(),dt=Math.min(.05,n-prev);prev=n;const y=scrollY-stage.offsetTop;$('#top').classList.toggle('solid',y>N*unit+H*.5);
+ if(!seen)return void(auto&&stop());
+ if(auto){const b=n-t0;if(b>=END){stop()}else{let s=0;while(s<N&&b>=START[s+1])s++;let r=s;if(s<N){const q=(b-(START[s+1]-MOVE[s]))/(MOVE[s]-.08);if(q>0)r=s+.25+.6*clamp(q)}scrollTo({top:stage.offsetTop+r*unit,behavior:'instant'})}}
+ const raw=clamp((scrollY-stage.offsetTop)/unit,0,N),i=Math.min(N-1,Math.floor(raw)),want=i+ss((raw-i-.25)/.6);
+ pS=still?Math.round(want):pS+(want-pS)*(1-Math.exp(-dt*(auto?14:6)));if(Math.abs(want-pS)<1e-4)pS=want;
+ let s=act;const near=Math.round(pS);if(near!=act&&Math.abs(pS-near)<.34)s=near;if(s!=act)activate(s);
+ lt=auto?n-t0-START[act]:(n-actAt)*(act==0?1:2);if(still)lt=99;
+ PLAY(act).forEach((e,k)=>{if(lt>=e[0]&&fired<k){fired=k;if(lt-e[0]<.6){e[1].forEach(q=>ring(q[0],act==9?2:act==0?1.35:1));snd.strum(e[1],e[2])}}});
+ time.value=n%1000;for(let k=1;k<=6;k++)amp[k].value*=Math.exp(-dt*(act==9?.7:1.5));
+ marks.forEach((ms,si)=>ms.forEach((m,mi)=>{const me=si+1,kp=STEPS[si+1]?.keep,keep=!!kp&&act==si+2&&kp[0]===si&&kp[1]===mi;let vis=me<=act,hot=0;
+  if(me==act){const u=(lt-m.b)*(auto?1:.55);if(m.from){vis=lt>m.b-1;const q=ss(clamp((u+.32)/.32));m.g.position.lerpVectors(m.from,m.hm,q);m.g.position.y+=Math.sin(Math.PI*q)*.7}
+    else{vis=u>-.3;const q=clamp((u+.3)/.3);m.g.position.copy(m.hm);m.g.position.y+=2.4*(1-q*q)}
+    const k=u>0?Math.exp(-u*9)*Math.cos(u*24):0;m.g.scale.set(1+.28*k,1-.45*k,1+.28*k);hot=1}
+  else{m.g.position.copy(m.hm);m.g.scale.setScalar(1);if(act==9)hot=clamp((lt-si*.12)*6);if(keep)hot=1}
+  if(act==9&&!still&&lt<.05)hot=0;m.g.visible=vis;m.hot+=(hot-m.hot)*(1-Math.exp(-dt*12));m.dim=mix(m.dim||0,act>0&&act<9&&!hot?1:0,1-Math.exp(-dt*6));m.m.color.lerpColors(cBone,cDim,m.dim).lerp(cKey,m.hot);m.m.emissiveIntensity=.16*m.hot}));
+ nums.forEach((o,k)=>{const h=act==k+1?1:0;o.userData.h=mix(o.userData.h||0,h,1-Math.exp(-dt*10));o.material.color.lerpColors(cBone,cKey,o.userData.h);o.material.emissiveIntensity=.5*o.userData.h;o.scale.setScalar(1+.14*o.userData.h)});
+ const settled=Math.abs(pS-act)<.1;shoot(pS,still?0:clamp(Math.max(0,lt),0,8)*.022*(1-clamp(Math.abs(pS-act)*3)));
+ if(act>=1&&act<=8){const [x,y]=proj(mid(act)+.1,0,-hw(mid(act))-.32);tags[act-1].style.transform=`translate(${x}px,${y-34}px)`;tags[act-1].style.opacity=settled&&lt>1?1:0}
+ ovs.forEach((o,k)=>{const on=act==9&&settled;o.style.opacity=on?1:0;if(act==9){const [x,y]=proj(mid(k+1),-.3,tall?-1.5:2.6),h=tall?0:(7-k)*23+4;o.style.setProperty('--h',h+22+'px');o.style.transform=tall?`translate(${x}px,${y-10}px)`:`translate(${x}px,${y+h+10}px)`;o.classList.toggle('go',on&&(still||lt>.5+k*.25))}});
+ R?.render(scene,cam)}
+document.body.dataset.ready=1;activate(Math.round(clamp((scrollY-stage.offsetTop)/unit,0,N)));pS=act;frame();
+</script>
+</body>
+</html>
