@@ -28,10 +28,10 @@ const FLAGS = ['open', 'apply', 'search', 'phoneOpen', 'repOpen', 'fBanner', 'fS
 const TEXTS: Record<string, number> = {
   org: 120, rep: 120, officer: 120, phone: 20, email: 100, keep: 120, pay: 120, refund: 120, start: 30,
   tBanner: 80, tHeroTitle: 40, tHeroText: 200, tEduText: 200, tCueTitle: 40, tApplyTitle: 40, tApplyText: 200, tEndTitle: 40,
-  tPraise: 120, tTech: 120, tVideo: 120, tDance: 120, tSuperbook: 120, tGuitar: 120, tGallery: 200, tMaterials: 200,
+  tPraise: 120, tTech: 120, tVideo: 120, tDance: 120, tSuperbook: 120, tGuitar: 120, tSound: 120, tGallery: 200, tMaterials: 200,
   cLead: 40, cChurch: 40, cMic: 40, cDesk: 40, cDance: 40, cStage: 40, cHands: 40, cBible: 40, cAmber: 40,
 };
-const PHOTOS = ['pLead', 'pChurch', 'pMic', 'pDesk', 'pDance', 'pStage', 'pHands', 'pBible', 'pAmber', 'pMix', 'pGuitar'];
+const PHOTOS = ['pLead', 'pChurch', 'pMic', 'pDesk', 'pDance', 'pStage', 'pHands', 'pBible', 'pAmber', 'pMix', 'pGuitar', 'pSound'];
 
 /** 관리 페이지의 메뉴. homepage/public/admin/index.html 의 TABS 와 같은 이름 */
 const MENUS = ['words', 'photos', 'notices', 'posts', 'comments', 'materials', 'photosEdu', 'events', 'faqs', 'applies', 'members', 'info'];
